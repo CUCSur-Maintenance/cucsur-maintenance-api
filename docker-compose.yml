@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: reportes-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reportes
+      POSTGRES_USER: reportes_user
+      POSTGRES_PASSWORD: reportes_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reportes_user -d reportes"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: node:20-alpine
+    container_name: reportes-api
+    working_dir: /app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://reportes_user:reportes_pass@db:5432/reportes?schema=public
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./:/app
+    command: >
+      sh -c "
+        corepack enable &&
+        pnpm install &&
+        pnpm prisma db push &&
+        pnpm run start:dev
+      "
+
+volumes:
+  postgres_data:
