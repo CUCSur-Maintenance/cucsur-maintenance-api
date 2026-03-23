@@ -1,0 +1,234 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  MEMBER           // Alumno, docente, administrativo
+  DEPARTMENT_HEAD  // Jefe / coordinador de departamento
+  TECHNICIAN       // Técnico especialista
+  MANAGER          // Encargado de servicios generales
+}
+
+enum ReportType {
+  FAULT            // Falla de mantenimiento → pasa por jefe
+  SERVICE_REQUEST  // Solicitud de servicio → directo al encargado
+}
+
+enum FaultType {
+  ELECTRICAL
+  PLUMBING
+  AC            // Aire acondicionado / HVAC
+  COMPUTER
+  FURNITURE
+  OTHER
+}
+
+enum ServiceType {
+  WATER         // Garrafón de agua
+  CLEANING      // Limpieza / basura
+  SUPPLIES      // Materiales de oficina
+  FURNITURE_LOAN // Préstamo de mobiliario
+}
+
+enum TechnicianSpecialty {
+  ELECTRICAL
+  PLUMBING
+  HVAC
+  COMPUTER
+  GENERAL
+}
+
+enum ReportStatus {
+  PENDING_APPROVAL  // Esperando aprobación del jefe
+  APPROVED          // Aprobado por jefe, en espera de asignación
+  REJECTED          // Rechazado (por jefe o encargado)
+  ASSIGNED          // Asignado a un técnico
+  IN_PROGRESS       // Técnico trabajando en ello
+  RESOLVED          // Resuelto por el técnico
+  CLOSED            // Confirmado y cerrado por encargado
+  CANCELLED         // Cancelado por el miembro
+}
+
+enum Priority {
+  LOW     // Sin departamento asignado
+  NORMAL
+}
+
+enum AccessCodeRole {
+  DEPARTMENT_HEAD
+  TECHNICIAN
+}
+
+// ============================================================
+// MODELOS
+// ============================================================
+
+model User {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  password    String
+  role        Role      @default(MEMBER)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relación con departamento (null si aún no asignado)
+  departmentId  String?
+  department    Department? @relation("DepartmentMembers", fields: [departmentId], references: [id])
+
+  // Solo aplica si role == DEPARTMENT_HEAD
+  headOfDepartment Department? @relation("DepartmentHead")
+
+  // Solo aplica si role == TECHNICIAN
+  specialty     TechnicianSpecialty?
+
+  // Reportes creados por este usuario
+  reportsCreated Report[]  @relation("ReportCreator")
+
+  // Tareas asignadas (solo técnicos)
+  assignedReports Report[] @relation("ReportAssignee")
+
+  // Historial de acciones sobre reportes
+  statusHistory  ReportStatusHistory[]
+
+  notifications  Notification[]
+
+  @@map("users")
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Jefe actual del departamento
+  headUserId  String? @unique
+  head        User?   @relation("DepartmentHead", fields: [headUserId], references: [id])
+
+  // Miembros del departamento
+  members  User[]   @relation("DepartmentMembers")
+
+  // Reportes que pertenecen a este departamento
+  reports  Report[]
+
+  @@map("departments")
+}
+
+model Building {
+  id        String   @id @default(cuid())
+  name      String
+  campus    String   // Sede / campus
+  createdAt DateTime @default(now())
+
+  reports   Report[]
+
+  @@map("buildings")
+}
+
+model Report {
+  id          String      @id @default(cuid())
+  type        ReportType
+  status      ReportStatus @default(PENDING_APPROVAL)
+  priority    Priority     @default(NORMAL)
+  description String
+  location    String       // Piso, aula, área específica
+  evidenceUrls String[]    // URLs de fotos/archivos subidos
+
+  // Tipo de falla o servicio (uno de los dos, según `type`)
+  faultType   FaultType?
+  serviceType ServiceType?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // SLA: si el jefe no actúa antes de esta fecha, escala automáticamente
+  slaDeadline DateTime?
+
+  // ── Relaciones ──
+
+  // Quién creó el reporte
+  createdById String
+  createdBy   User   @relation("ReportCreator", fields: [createdById], references: [id])
+
+  // Departamento al que pertenece (puede ser null si usuario sin dpto.)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  // Edificio / sede donde ocurrió la falla
+  buildingId  String?
+  building    Building? @relation(fields: [buildingId], references: [id])
+
+  // Técnico asignado (solo cuando status = ASSIGNED o posterior)
+  assignedToId String?
+  assignedTo   User?   @relation("ReportAssignee", fields: [assignedToId], references: [id])
+
+  // Historial de cambios de estado
+  statusHistory ReportStatusHistory[]
+
+  notifications Notification[]
+
+  @@map("reports")
+}
+
+// Registro de cada cambio de estado de un reporte
+// Sirve como trazabilidad completa del flujo
+model ReportStatusHistory {
+  id        String       @id @default(cuid())
+  status    ReportStatus
+  comment   String?      // Motivo de rechazo, evidencia de resolución, etc.
+  createdAt DateTime     @default(now())
+
+  reportId  String
+  report    Report @relation(fields: [reportId], references: [id])
+
+  // Quién realizó el cambio
+  changedById String
+  changedBy   User   @relation(fields: [changedById], references: [id])
+
+  @@map("report_status_history")
+}
+
+// Códigos de acceso para registrar técnicos y jefes de departamento
+model AccessCode {
+  id          String         @id @default(cuid())
+  code        String         @unique @default(cuid())
+  role        AccessCodeRole
+  used        Boolean        @default(false)
+  usedByEmail String?        // Email del usuario que lo usó
+  createdAt   DateTime       @default(now())
+  expiresAt   DateTime       // El encargado define cuándo vence
+
+  @@map("access_codes")
+}
+
+// Notificaciones en tiempo real para cada usuario
+model Notification {
+  id        String   @id @default(cuid())
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User   @relation(fields: [userId], references: [id])
+
+  // Reporte relacionado (opcional)
+  reportId  String?
+  report    Report? @relation(fields: [reportId], references: [id])
+
+  @@map("notifications")
+}
