@@ -14,8 +14,20 @@ import { StatsModule } from './modules/stats/stats.module';
 import { UploadModule } from './modules/upload/upload.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, UsersModule, DepartmentsModule, BuildingsModule, ReportsModule, AccessCodesModule, NotificationsModule, SlaModule, StatsModule, UploadModule],
-  controllers: [AppController],
-  providers: [AppService],
+	imports: [
+		PrismaModule,
+		AuthModule,
+		UsersModule,
+		DepartmentsModule,
+		BuildingsModule,
+		ReportsModule,
+		AccessCodesModule,
+		NotificationsModule,
+		SlaModule,
+		StatsModule,
+		UploadModule,
+	],
+	controllers: [AppController],
+	providers: [AppService],
 })
 export class AppModule {}
