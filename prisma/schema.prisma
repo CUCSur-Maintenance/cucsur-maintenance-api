@@ -1,10 +1,9 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../generated/prisma"
 }
 
 datasource db {
@@ -37,9 +36,9 @@ enum FaultType {
 }
 
 enum ServiceType {
-  WATER         // Garrafón de agua
-  CLEANING      // Limpieza / basura
-  SUPPLIES      // Materiales de oficina
+  WATER          // Garrafón de agua
+  CLEANING       // Limpieza / basura
+  SUPPLIES       // Materiales de oficina
   FURNITURE_LOAN // Préstamo de mobiliario
 }
 
@@ -62,9 +61,25 @@ enum ReportStatus {
   CANCELLED         // Cancelado por el miembro
 }
 
+// Lo que el afectado siente/percibe. Un campo de opción simple (ej. "¿Esta falla impide las actividades normales?").
+enum ImpactLevel {
+  LOW      // No afecta actividades (ej. estética, ruido leve)
+  MEDIUM   // Afecta parcialmente (ej. un proyector falla, pero hay pizarrón)
+  HIGH     // Detiene la operación (ej. sin luz en todo el laboratorio)
+}
+
+// Prioridad del reporte, que puede ser ajustada por el encargado
 enum Priority {
-  LOW     // Sin departamento asignado
-  NORMAL
+  LOW     // Sin departamento asignado — automático
+  NORMAL  // Default al crear reporte
+  HIGH    // El Encargado puede subir la prioridad
+  URGENT  // El Encargado puede marcar como urgente
+}
+
+enum Campus {
+  CUCSUR_AUTLAN
+  CUCSUR_ANONAS
+  CUCSUR_EL_GRULLO
 }
 
 enum AccessCodeRole {
@@ -128,29 +143,23 @@ model Department {
   @@map("departments")
 }
 
-model Building {
-  id        String   @id @default(cuid())
-  name      String
-  campus    String   // Sede / campus
-  createdAt DateTime @default(now())
-
-  reports   Report[]
-
-  @@map("buildings")
-}
-
 model Report {
-  id          String      @id @default(cuid())
-  type        ReportType
-  status      ReportStatus @default(PENDING_APPROVAL)
-  priority    Priority     @default(NORMAL)
-  description String
-  location    String       // Piso, aula, área específica
-  evidenceUrls String[]    // URLs de fotos/archivos subidos
-
+  id           String       @id @default(cuid())
+  type         ReportType
   // Tipo de falla o servicio (uno de los dos, según `type`)
+  subcategory  String?      // Falla específica
+  sede         Campus
+  location     String       // Ubicación específica: edificio, aula, área
+  description  String
+  evidenceUrls String[]     // URLs de fotos/archivos subidos
+
+  status       ReportStatus @default(PENDING_APPROVAL)
+  priority     Priority     @default(NORMAL)
+  impact      ImpactLevel  @default(LOW)
+
   faultType   FaultType?
   serviceType ServiceType?
+
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -164,13 +173,9 @@ model Report {
   createdById String
   createdBy   User   @relation("ReportCreator", fields: [createdById], references: [id])
 
-  // Departamento al que pertenece (puede ser null si usuario sin dpto.)
+  // Departamento al que pertenece (null si usuario sin dpto.)
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id])
-
-  // Edificio / sede donde ocurrió la falla
-  buildingId  String?
-  building    Building? @relation(fields: [buildingId], references: [id])
 
   // Técnico asignado (solo cuando status = ASSIGNED o posterior)
   assignedToId String?
@@ -185,7 +190,6 @@ model Report {
 }
 
 // Registro de cada cambio de estado de un reporte
-// Sirve como trazabilidad completa del flujo
 model ReportStatusHistory {
   id        String       @id @default(cuid())
   status    ReportStatus

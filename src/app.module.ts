@@ -5,7 +5,6 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { DepartmentsModule } from './modules/departments/departments.module';
-import { BuildingsModule } from './modules/buildings/buildings.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AccessCodesModule } from './modules/access-codes/access-codes.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -19,7 +18,6 @@ import { UploadModule } from './modules/upload/upload.module';
 		AuthModule,
 		UsersModule,
 		DepartmentsModule,
-		BuildingsModule,
 		ReportsModule,
 		AccessCodesModule,
 		NotificationsModule,
