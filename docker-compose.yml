@@ -1,6 +1,6 @@
 services:
     servicio-db:
-        container_name: container-postgres
+        container_name: reportes-postgres
         image: postgres:16.2
         restart: unless-stopped
         volumes:
@@ -10,4 +10,4 @@ services:
         environment:
             POSTGRES_USER: postgres
             POSTGRES_PASSWORD: 123456
-            POSTGRES_DB: containerdb
+            POSTGRES_DB: reportesdb
