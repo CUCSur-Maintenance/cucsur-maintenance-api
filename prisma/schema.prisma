@@ -80,6 +80,7 @@ enum Campus {
   CUCSUR_AUTLAN
   CUCSUR_ANONAS
   CUCSUR_EL_GRULLO
+  CUCSUR_POSGRADOS
 }
 
 enum AccessCodeRole {
