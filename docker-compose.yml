@@ -8,6 +8,6 @@ services:
         ports:
             - '5432:5432'
         environment:
-            POSTGRES_USER: postgres
+            POSTGRES_USER: reportes_user
             POSTGRES_PASSWORD: 123456
             POSTGRES_DB: reportesdb
