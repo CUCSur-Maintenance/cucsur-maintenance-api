@@ -15,30 +15,30 @@ datasource db {
 // ============================================================
 
 enum Role {
-  MEMBER           // Alumno, docente, administrativo
-  DEPARTMENT_HEAD  // Jefe / coordinador de departamento
-  TECHNICIAN       // Técnico especialista
-  MANAGER          // Encargado de servicios generales
+  MEMBER // Alumno, docente, administrativo
+  DEPARTMENT_HEAD // Jefe / coordinador de departamento
+  TECHNICIAN // Técnico especialista
+  MANAGER // Encargado de servicios generales
 }
 
 enum ReportType {
-  FAULT            // Falla de mantenimiento → pasa por jefe
-  SERVICE_REQUEST  // Solicitud de servicio → directo al encargado
+  FAULT // Falla de mantenimiento → pasa por jefe
+  SERVICE_REQUEST // Solicitud de servicio → directo al encargado
 }
 
 enum FaultType {
   ELECTRICAL
   PLUMBING
-  AC            // Aire acondicionado / HVAC
+  AC // Aire acondicionado / HVAC
   COMPUTER
   FURNITURE
   OTHER
 }
 
 enum ServiceType {
-  WATER          // Garrafón de agua
-  CLEANING       // Limpieza / basura
-  SUPPLIES       // Materiales de oficina
+  WATER // Garrafón de agua
+  CLEANING // Limpieza / basura
+  SUPPLIES // Materiales de oficina
   FURNITURE_LOAN // Préstamo de mobiliario
 }
 
@@ -51,29 +51,29 @@ enum TechnicianSpecialty {
 }
 
 enum ReportStatus {
-  PENDING_APPROVAL  // Esperando aprobación del jefe
-  APPROVED          // Aprobado por jefe, en espera de asignación
-  REJECTED          // Rechazado (por jefe o encargado)
-  ASSIGNED          // Asignado a un técnico
-  IN_PROGRESS       // Técnico trabajando en ello
-  RESOLVED          // Resuelto por el técnico
-  CLOSED            // Confirmado y cerrado por encargado
-  CANCELLED         // Cancelado por el miembro
+  PENDING_APPROVAL // Esperando aprobación del jefe
+  APPROVED // Aprobado por jefe, en espera de asignación
+  REJECTED // Rechazado (por jefe o encargado)
+  ASSIGNED // Asignado a un técnico
+  IN_PROGRESS // Técnico trabajando en ello
+  RESOLVED // Resuelto por el técnico
+  CLOSED // Confirmado y cerrado por encargado
+  CANCELLED // Cancelado por el miembro
 }
 
 // Lo que el afectado siente/percibe. Un campo de opción simple (ej. "¿Esta falla impide las actividades normales?").
 enum ImpactLevel {
-  LOW      // No afecta actividades (ej. estética, ruido leve)
-  MEDIUM   // Afecta parcialmente (ej. un proyector falla, pero hay pizarrón)
-  HIGH     // Detiene la operación (ej. sin luz en todo el laboratorio)
+  LOW // No afecta actividades (ej. estética, ruido leve)
+  MEDIUM // Afecta parcialmente (ej. un proyector falla, pero hay pizarrón)
+  HIGH // Detiene la operación (ej. sin luz en todo el laboratorio)
 }
 
 // Prioridad del reporte, que puede ser ajustada por el encargado
 enum Priority {
-  LOW     // Sin departamento asignado — automático
-  NORMAL  // Default al crear reporte
-  HIGH    // El Encargado puede subir la prioridad
-  URGENT  // El Encargado puede marcar como urgente
+  LOW // Sin departamento asignado — automático
+  NORMAL // Default al crear reporte
+  HIGH // El Encargado puede subir la prioridad
+  URGENT // El Encargado puede marcar como urgente
 }
 
 enum Campus {
@@ -93,34 +93,34 @@ enum AccessCodeRole {
 // ============================================================
 
 model User {
-  id          String    @id @default(cuid())
-  name        String
-  email       String    @unique
-  password    String
-  role        Role      @default(MEMBER)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relación con departamento (null si aún no asignado)
-  departmentId  String?
-  department    Department? @relation("DepartmentMembers", fields: [departmentId], references: [id])
+  departmentId String?
+  department   Department? @relation("DepartmentMembers", fields: [departmentId], references: [id])
 
   // Solo aplica si role == DEPARTMENT_HEAD
   headOfDepartment Department? @relation("DepartmentHead")
 
   // Solo aplica si role == TECHNICIAN
-  specialty     TechnicianSpecialty?
+  specialty TechnicianSpecialty?
 
   // Reportes creados por este usuario
-  reportsCreated Report[]  @relation("ReportCreator")
+  reportsCreated Report[] @relation("ReportCreator")
 
   // Tareas asignadas (solo técnicos)
   assignedReports Report[] @relation("ReportAssignee")
 
   // Historial de acciones sobre reportes
-  statusHistory  ReportStatusHistory[]
+  statusHistory ReportStatusHistory[]
 
-  notifications  Notification[]
+  notifications Notification[]
 
   @@map("users")
 }
@@ -132,38 +132,37 @@ model Department {
   updatedAt DateTime @updatedAt
 
   // Jefe actual del departamento
-  headUserId  String? @unique
-  head        User?   @relation("DepartmentHead", fields: [headUserId], references: [id])
+  headUserId String? @unique
+  head       User?   @relation("DepartmentHead", fields: [headUserId], references: [id])
 
   // Miembros del departamento
-  members  User[]   @relation("DepartmentMembers")
+  members User[] @relation("DepartmentMembers")
 
   // Reportes que pertenecen a este departamento
-  reports  Report[]
+  reports Report[]
 
   @@map("departments")
 }
 
 model Report {
-  id           String       @id @default(cuid())
+  id           String     @id @default(cuid())
   type         ReportType
   // Tipo de falla o servicio (uno de los dos, según `type`)
-  subcategory  String?      // Falla específica
+  subcategory  String? // Falla específica
   sede         Campus
-  location     String       // Ubicación específica: edificio, aula, área
+  location     String // Ubicación específica: edificio, aula, área
   description  String
-  evidenceUrls String[]     // URLs de fotos/archivos subidos
+  evidenceUrls String[] // URLs de fotos/archivos subidos
 
-  status       ReportStatus @default(PENDING_APPROVAL)
-  priority     Priority     @default(NORMAL)
-  impact      ImpactLevel  @default(LOW)
+  status   ReportStatus @default(PENDING_APPROVAL)
+  priority Priority     @default(NORMAL)
+  impact   ImpactLevel  @default(LOW)
 
   faultType   FaultType?
   serviceType ServiceType?
 
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // SLA: si el jefe no actúa antes de esta fecha, escala automáticamente
   slaDeadline DateTime?
@@ -194,11 +193,11 @@ model Report {
 model ReportStatusHistory {
   id        String       @id @default(cuid())
   status    ReportStatus
-  comment   String?      // Motivo de rechazo, evidencia de resolución, etc.
+  comment   String? // Motivo de rechazo, evidencia de resolución, etc.
   createdAt DateTime     @default(now())
 
-  reportId  String
-  report    Report @relation(fields: [reportId], references: [id])
+  reportId String
+  report   Report @relation(fields: [reportId], references: [id])
 
   // Quién realizó el cambio
   changedById String
@@ -213,9 +212,9 @@ model AccessCode {
   code        String         @unique @default(cuid())
   role        AccessCodeRole
   used        Boolean        @default(false)
-  usedByEmail String?        // Email del usuario que lo usó
+  usedByEmail String? // Email del usuario que lo usó
   createdAt   DateTime       @default(now())
-  expiresAt   DateTime       // El encargado define cuándo vence
+  expiresAt   DateTime // El encargado define cuándo vence
 
   @@map("access_codes")
 }
@@ -227,12 +226,12 @@ model Notification {
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  userId    String
-  user      User   @relation(fields: [userId], references: [id])
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
 
   // Reporte relacionado (opcional)
-  reportId  String?
-  report    Report? @relation(fields: [reportId], references: [id])
+  reportId String?
+  report   Report? @relation(fields: [reportId], references: [id])
 
   @@map("notifications")
 }
