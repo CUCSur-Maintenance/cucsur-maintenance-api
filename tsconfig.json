@@ -1,5 +1,9 @@
 {
 	"compilerOptions": {
+		"baseUrl": ".",
+		"paths": {
+			"@prisma/client": ["./generated/prisma/client"]
+		},
 		"module": "nodenext",
 		"moduleResolution": "nodenext",
 		"resolvePackageJsonExports": true,
@@ -14,11 +18,13 @@
 		"sourceMap": true,
 		"outDir": "./dist",
 		"incremental": true,
+		"types": ["node"],
 		"skipLibCheck": true,
 		"strictNullChecks": true,
 		"forceConsistentCasingInFileNames": true,
 		"noImplicitAny": false,
 		"strictBindCallApply": false,
 		"noFallthroughCasesInSwitch": false
-	}
+	},
+	"include": ["src/**/*", "prisma/seed.ts", "generated/prisma/**/*"]
 }

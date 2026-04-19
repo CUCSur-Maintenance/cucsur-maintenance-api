@@ -6,7 +6,7 @@ services:
         volumes:
             - ./postgres:/var/lib/postgresql/data
         ports:
-            - '5432:5432'
+            - '5440:5432'
         environment:
             POSTGRES_USER: reportes_user
             POSTGRES_PASSWORD: 123456
