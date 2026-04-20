@@ -2,6 +2,7 @@
 	"compilerOptions": {
 		"baseUrl": ".",
 		"paths": {
+			"@/*": ["./src/*"],
 			"@prisma/client": ["./generated/prisma/client"]
 		},
 		"module": "nodenext",
