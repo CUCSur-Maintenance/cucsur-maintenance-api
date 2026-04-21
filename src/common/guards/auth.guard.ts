@@ -8,6 +8,8 @@ import {
 import { Request } from 'express';
 import { jwtVerify } from 'jose';
 import { Role } from '@prisma/client';
+import { Reflector } from '@nestjs/core';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 /**
  * ESTRUCTURA DEL PAYLOAD DEL JWT
@@ -36,7 +38,7 @@ interface RequestWithUser extends Request {
 export class AuthGuard implements CanActivate {
 	private jwtSecret: Uint8Array;
 
-	constructor() {
+	constructor(private reflector: Reflector) {
 		const secret = process.env.JWT_SECRET;
 
 		if (!secret) {
@@ -49,6 +51,15 @@ export class AuthGuard implements CanActivate {
 	}
 
 	async canActivate(context: ExecutionContext): Promise<boolean> {
+		const isPublic = this.reflector.getAllAndOverride<boolean>(
+			IS_PUBLIC_KEY,
+			[context.getHandler(), context.getClass()],
+		);
+
+		if (isPublic) {
+			return true;
+		}
+
 		const request = context.switchToHttp().getRequest<RequestWithUser>();
 
 		// 1. Extraer el token (Authorization: Bearer <token>)

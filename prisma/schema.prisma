@@ -82,11 +82,6 @@ enum Campus {
   CUCSUR_POSGRADOS
 }
 
-enum AccessCodeRole {
-  DEPARTMENT_HEAD
-  TECHNICIAN
-}
-
 // ============================================================
 // MODELOS
 // ============================================================
@@ -127,6 +122,10 @@ model User {
 model Department {
   id        String   @id @default(nanoid())
   name      String   @unique
+
+  isPublic       Boolean  @default(true)  // true = Ingeniería (Libre), false = Lab Química (Restringido)
+  enrollmentCode String?  @unique         // Ej: "LAB-QUIMICA-26" (Solo si isPublic es false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -136,9 +135,10 @@ model Department {
 
   // Miembros del departamento
   members User[] @relation("DepartmentMembers")
-
   // Reportes que pertenecen a este departamento
   reports Report[]
+  // Relación inversa para saber qué códigos de acceso de Jefe apuntan aquí
+  accessCodes    AccessCode[]
 
   @@map("departments")
 }
@@ -209,8 +209,13 @@ model ReportStatusHistory {
 model AccessCode {
   id          String         @id @default(cuid())
   code        String         @unique @default(cuid())
-  role        AccessCodeRole
+  role        Role
   used        Boolean        @default(false)
+
+  // Si el Encargado crea un código para un Jefe, lo pre-vincula a su departamento aquí
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
   usedByEmail String? // Email del usuario que lo usó
   createdAt   DateTime       @default(now())
   expiresAt   DateTime // El encargado define cuándo vence

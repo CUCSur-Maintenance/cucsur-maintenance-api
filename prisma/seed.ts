@@ -8,7 +8,6 @@ import {
 	ImpactLevel,
 	Priority,
 	TechnicianSpecialty,
-	AccessCodeRole,
 	Department,
 	User,
 } from '@prisma/client';
@@ -31,10 +30,14 @@ async function main() {
 
 	// 1. Departamentos
 	const departmentsData = [
-		{ name: 'Ingeniería en Teleinformática' },
-		{ name: 'Centro de Aprendizaje Global' },
-		{ name: 'Laboratorio de Química' },
-		{ name: 'Ingeniería Mecatrónica' },
+		{ name: 'Ingeniería en Teleinformática', isPublic: true },
+		{ name: 'Centro de Aprendizaje Global', isPublic: true },
+		{
+			name: 'Laboratorio de Química',
+			isPublic: false,
+			enrollmentCode: 'QUIMICA-2026',
+		},
+		{ name: 'Ingeniería Mecatrónica', isPublic: true },
 	];
 
 	const departments: Department[] = [];
@@ -172,12 +175,12 @@ async function main() {
 	const accessCodes = [
 		{
 			code: 'TECH-2026',
-			role: AccessCodeRole.TECHNICIAN,
+			role: Role.TECHNICIAN,
 			expiresAt: new Date('2027-01-01'),
 		},
 		{
 			code: 'HEAD-2026',
-			role: AccessCodeRole.DEPARTMENT_HEAD,
+			role: Role.DEPARTMENT_HEAD,
 			expiresAt: new Date('2027-01-01'),
 		},
 	];
