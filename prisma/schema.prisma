@@ -20,6 +20,11 @@ enum Role {
   MANAGER // Encargado de servicios generales
 }
 
+enum AccessCodeRole {
+  DEPARTMENT_HEAD
+  TECHNICIAN
+}
+
 enum ReportType {
   FAULT // Falla de mantenimiento → pasa por jefe
   SERVICE_REQUEST // Solicitud de servicio → directo al encargado
@@ -121,6 +126,9 @@ model User {
 
   notifications Notification[]
 
+  accessCodeId String?
+  accessCode   AccessCode? @relation("UserAccessCode", fields: [accessCodeId], references: [id])
+
   @@map("users")
 }
 
@@ -214,16 +222,18 @@ model ReportStatusHistory {
 model AccessCode {
   id          String         @id @default(cuid())
   code        String         @unique @default(cuid())
-  role        Role
-  used        Boolean        @default(false)
+  role        AccessCodeRole
+  maxUses     Int            @default(1) // Cuántas veces se puede usar este código (ej. para crear 1 jefe o 1 técnico)
+  currentUses Int            @default(0) // Cuántas veces se ha usado ya
 
   // Si el Encargado crea un código para un Jefe, lo pre-vincula a su departamento aquí
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id])
 
-  usedByEmail String? // Email del usuario que lo usó
   createdAt   DateTime       @default(now())
   expiresAt   DateTime // El encargado define cuándo vence
+
+  users       User[]   @relation("UserAccessCode")
 
   @@map("access_codes")
 }

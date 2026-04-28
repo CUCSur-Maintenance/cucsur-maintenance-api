@@ -10,6 +10,7 @@ import {
 	TechnicianSpecialty,
 	Department,
 	User,
+	AccessCodeRole,
 } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcrypt';
@@ -175,12 +176,14 @@ async function main() {
 	const accessCodes = [
 		{
 			code: 'TECH-2026',
-			role: Role.TECHNICIAN,
+			role: AccessCodeRole.TECHNICIAN,
+			maxUses: 5,
 			expiresAt: new Date('2027-01-01'),
 		},
 		{
 			code: 'HEAD-2026',
-			role: Role.DEPARTMENT_HEAD,
+			role: AccessCodeRole.DEPARTMENT_HEAD,
+			maxUses: 3,
 			expiresAt: new Date('2027-01-01'),
 		},
 	];
@@ -188,7 +191,7 @@ async function main() {
 	for (const code of accessCodes) {
 		await prisma.accessCode.upsert({
 			where: { code: code.code },
-			update: { expiresAt: code.expiresAt },
+			update: { maxUses: code.maxUses, expiresAt: code.expiresAt },
 			create: code,
 		});
 	}
