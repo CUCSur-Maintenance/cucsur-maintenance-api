@@ -20,8 +20,8 @@ import { Role } from '@prisma/client';
 import { PaginationDto } from '@/common/dto/pagination.dto';
 
 @Controller('departments')
-@UseGuards(AuthGuard, RolesGuard)
-@Roles(Role.MANAGER)
+// @UseGuards(AuthGuard, RolesGuard)
+// @Roles(Role.MANAGER)
 export class DepartmentsController {
 	constructor(private readonly departmentsService: DepartmentsService) {}
 
@@ -54,7 +54,7 @@ export class DepartmentsController {
 		return this.departmentsService.findPublicDepartments();
 	}
 
-	@Patch('update/:id')
+	@Patch('edit/:id')
 	update(
 		@Param('id') id: string,
 		@Body() updateDepartmentDto: UpdateDepartmentDto,

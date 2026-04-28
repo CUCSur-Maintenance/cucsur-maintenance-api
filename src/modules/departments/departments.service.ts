@@ -50,8 +50,8 @@ export class DepartmentsService {
 		}
 	}
 
-	async findAll(paginationDto: PaginationDto) {
-		const { page = 1, limit = 10 } = paginationDto;
+	async findAll(pagination: PaginationDto) {
+		const { page = 1, limit = 10 } = pagination;
 		const skip = (page - 1) * limit;
 
 		const [data, total] = await this.prisma.$transaction([
@@ -120,8 +120,8 @@ export class DepartmentsService {
 	/**
 	 * Endpoint dedicado para listar los miembros de un departamento con paginación
 	 */
-	async findMembers(departmentId: string, paginationDto: PaginationDto) {
-		const { page = 1, limit = 10 } = paginationDto;
+	async findMembers(departmentId: string, pagination: PaginationDto) {
+		const { page = 1, limit = 10 } = pagination;
 		const skip = (page - 1) * limit;
 
 		const departmentExists = await this.prisma.department.findUnique({
