@@ -80,6 +80,10 @@ enum Campus {
   CUCSUR_ANONAS
   CUCSUR_EL_GRULLO
   CUCSUR_POSGRADOS
+  CASA_UNIVERSITARIA_AUTLAN
+  CAMPO_TORTUGUERO
+  LAS_URRACAS
+  CUCSUR_ZONAS_COSTERAS
 }
 
 // ============================================================
@@ -92,6 +96,7 @@ model User {
   email     String   @unique
   password  String
   role      Role     @default(MEMBER)
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
