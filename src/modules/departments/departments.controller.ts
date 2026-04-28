@@ -18,6 +18,7 @@ import { Roles } from '@/common/decorators/roles.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { Role } from '@prisma/client';
 import { PaginationDto } from '@/common/dto/pagination.dto';
+import { DepartmentFiltersDto } from './dto/department-filters.dto';
 
 @Controller('departments')
 // @UseGuards(AuthGuard, RolesGuard)
@@ -31,8 +32,8 @@ export class DepartmentsController {
 	}
 
 	@Get('list')
-	findAll(@Query() paginationDto: PaginationDto) {
-		return this.departmentsService.findAll(paginationDto);
+	findAll(@Query() filters: DepartmentFiltersDto) {
+		return this.departmentsService.findAll(filters);
 	}
 
 	@Get('view/:id')

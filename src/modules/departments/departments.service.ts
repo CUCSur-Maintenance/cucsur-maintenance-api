@@ -9,6 +9,7 @@ import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Role, Prisma } from '@prisma/client';
 import { PaginationDto } from '@/common/dto/pagination.dto';
+import { DepartmentFiltersDto } from './dto/department-filters.dto';
 
 @Injectable()
 export class DepartmentsService {
@@ -50,12 +51,24 @@ export class DepartmentsService {
 		}
 	}
 
-	async findAll(pagination: PaginationDto) {
-		const { page = 1, limit = 10 } = pagination;
+	async findAll(filters: DepartmentFiltersDto) {
+		const { page = 1, limit = 10, search, isPublic } = filters;
 		const skip = (page - 1) * limit;
+
+		const where: any = {};
+
+		if (search) {
+			where.OR = [
+				{ name: { contains: search, mode: 'insensitive' } },
+				{ head: { name: { contains: search, mode: 'insensitive' } } },
+			];
+		}
+
+		if (isPublic !== undefined) where.isPublic = isPublic;
 
 		const [data, total] = await this.prisma.$transaction([
 			this.prisma.department.findMany({
+				where,
 				skip,
 				take: limit,
 				include: {
@@ -68,7 +81,7 @@ export class DepartmentsService {
 				},
 				orderBy: { name: 'asc' },
 			}),
-			this.prisma.department.count(),
+			this.prisma.department.count({ where }),
 		]);
 
 		return {
