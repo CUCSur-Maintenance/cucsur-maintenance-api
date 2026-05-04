@@ -40,7 +40,7 @@ export class UsersController {
 		return this.usersService.update(req.user.id, dto);
 	}
 
-	@Roles(Role.MANAGER)
+	// @Roles(Role.MANAGER)
 	@Patch('edit/:id')
 	update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
 		return this.usersService.update(id, updateUserDto);

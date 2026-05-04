@@ -3,10 +3,12 @@ import { CreateUserDto } from './create-user.dto';
 import {
 	IsBoolean,
 	IsEmail,
+	IsEnum,
 	IsOptional,
 	IsString,
 	MinLength,
 } from 'class-validator';
+import { Role } from '@prisma/client';
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {
 	@IsOptional()

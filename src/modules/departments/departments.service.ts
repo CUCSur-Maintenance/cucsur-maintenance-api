@@ -116,7 +116,7 @@ export class DepartmentsService {
 				head: true,
 				// Traemos solo una "vista previa" de usuarios
 				members: {
-					take: 10,
+					take: 3,
 					select: { id: true, name: true, role: true },
 				},
 				_count: {
