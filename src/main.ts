@@ -14,11 +14,14 @@ async function bootstrap() {
 		}),
 	);
 
-	// Habilitar CORS
 	app.enableCors({
 		origin: [
 			'http://localhost:3000', // Frontend Nuxt
 			'http://127.0.0.1:3000', // A veces Vite/Nuxt resuelve a esta IP
+			'http://localhost:3001',
+			'http://127.0.0.1:3001',
+			'http://localhost:3002',
+			'http://127.0.0.1:3002',
 			// TODO: Fase 8 - Agregar aquí el dominio de producción (ej. 'https://srmuni.edu.mx')
 		],
 		methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
