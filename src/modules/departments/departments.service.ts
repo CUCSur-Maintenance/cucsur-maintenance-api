@@ -113,11 +113,17 @@ export class DepartmentsService {
 		const department = await this.prisma.department.findUnique({
 			where: { id },
 			include: {
-				head: true,
-				// Traemos solo una "vista previa" de usuarios
+				head: {
+					select: { id: true, name: true, email: true, role: true },
+				},
 				members: {
 					take: 3,
-					select: { id: true, name: true, role: true },
+					select: {
+						id: true,
+						name: true,
+						role: true,
+						isActive: true,
+					},
 				},
 				_count: {
 					select: { members: true, reports: true },
@@ -156,6 +162,7 @@ export class DepartmentsService {
 					name: true,
 					email: true,
 					role: true,
+					isActive: true,
 				},
 				orderBy: { name: 'asc' },
 			}),
