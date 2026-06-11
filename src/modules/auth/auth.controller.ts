@@ -15,28 +15,26 @@ import { UpdateAuthDto } from './dto/update-auth.dto';
 export class AuthController {
 	constructor(private readonly authService: AuthService) {}
 
-	@Post()
-	create(@Body() createAuthDto: CreateAuthDto) {
-		return this.authService.create(createAuthDto);
+	@Get('users')
+	async getUsers() {
+		return this.authService.getUsers();
 	}
 
-	@Get()
-	findAll() {
-		return this.authService.findAll();
+	@Post('login')
+	async login(@Body() updateAuthDto: UpdateAuthDto) {
+		return this.authService.login(updateAuthDto);
 	}
 
-	@Get(':id')
-	findOne(@Param('id') id: string) {
-		return this.authService.findOne(+id);
+	@Post('register')
+	async register(@Body() createAuthDto: CreateAuthDto) {
+		return this.authService.register(createAuthDto);
 	}
 
-	@Patch(':id')
-	update(@Param('id') id: string, @Body() updateAuthDto: UpdateAuthDto) {
-		return this.authService.update(+id, updateAuthDto);
-	}
-
-	@Delete(':id')
-	remove(@Param('id') id: string) {
-		return this.authService.remove(+id);
+	@Delete('delete/:id')
+	async deleteUser(@Param('id') id: string) {
+		return (
+			this.authService.deleteUser(id),
+			{ message: 'Usuario eliminado correctamente' }
+		);
 	}
 }

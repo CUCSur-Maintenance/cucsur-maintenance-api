@@ -1,26 +1,89 @@
 import { Injectable } from '@nestjs/common';
-import { CreateAuthDto } from './dto/create-auth.dto';
+import { PrismaService } from '@/prisma/prisma.service';
+import { SignJWT, jwtVerify } from 'jose';
+import * as bcrypt from 'bcrypt';
 import { UpdateAuthDto } from './dto/update-auth.dto';
 
 @Injectable()
 export class AuthService {
-	create(createAuthDto: CreateAuthDto) {
-		return 'This action adds a new auth';
+	// Definimos secret como una propiedad privada de la clase
+	private readonly secret: Uint8Array;
+
+	constructor(private prisma: PrismaService) {
+		// La inicializamos en el constructor para que esté disponible en toda la clase
+		this.secret = new TextEncoder().encode(
+			process.env.JWT_SECRET || 'mi_llave_secreta_super_segura',
+		);
 	}
 
-	findAll() {
-		return `This action returns all auth`;
+	async getUsers() {
+		return this.prisma.user.findMany({
+			select: {
+				id: true,
+				email: true,
+				//temporalmente mostramos el nombre, pero en un futuro se podría eliminar
+				name: true,
+				createdAt: true,
+				updatedAt: true,
+			},
+		});
 	}
 
-	findOne(id: number) {
-		return `This action returns a #${id} auth`;
+	async login(dto: UpdateAuthDto) {
+		const user = await this.prisma.user.findUnique({
+			where: { email: dto.email },
+			select: {
+				id: true,
+				email: true,
+				name: true,
+				role: true,
+				password: true,
+				departmentId: true,
+			},
+		});
+
+		if (!user) {
+			throw new Error('The user could not be found');
+		}
+
+		const isPasswordValid = await bcrypt.compare(dto.password!, user.password);
+		if (!isPasswordValid) {
+			throw new Error('Incorrect password');
+		}
+
+		// Usamos this.secret
+		const token = await new SignJWT({ id: user.id, email: user.email })
+			.setProtectedHeader({ alg: 'HS256' })
+			.setIssuedAt()
+			.setExpirationTime('2h')
+			.sign(this.secret);
+
+		// Extraemos el password para no devolverlo en la respuesta
+		const { password, ...userWithoutPassword } = user;
+
+		return { token, user: userWithoutPassword };
 	}
 
-	update(id: number, updateAuthDto: UpdateAuthDto) {
-		return `This action updates a #${id} auth`;
+	async register(data: any) {
+		const hashedPassword = await bcrypt.hash(data.password!, 10);
+		const user = await this.prisma.user.create({
+			data: { ...data, password: hashedPassword },
+		});
+
+		return user;
 	}
 
-	remove(id: number) {
-		return `This action removes a #${id} auth`;
+	async verifyToken(token: string) {
+		try {
+			const { payload } = await jwtVerify(token, this.secret);
+			return payload;
+		} catch (error) {
+			// jose lanza errores específicos si el token expiró o es inválido, así que podemos manejar ambos casos aquí
+			throw new Error('Token is invalid or expired');
+		}
+	}
+
+	async deleteUser(id: string) {
+		return this.prisma.user.delete({ where: { id } });
 	}
 }
