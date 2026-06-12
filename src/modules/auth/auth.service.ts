@@ -3,6 +3,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { SignJWT, jwtVerify } from 'jose';
 import * as bcrypt from 'bcrypt';
 import { UpdateAuthDto } from './dto/update-auth.dto';
+import { UnauthorizedException } from '@nestjs/common';
 
 @Injectable()
 export class AuthService {
@@ -43,12 +44,19 @@ export class AuthService {
 		});
 
 		if (!user) {
-			throw new Error('The user could not be found');
+			throw new UnauthorizedException(
+				'El correo electrónico o la contraseña son incorrectos.',
+			);
 		}
 
-		const isPasswordValid = await bcrypt.compare(dto.password!, user.password);
+		const isPasswordValid = await bcrypt.compare(
+			dto.password!,
+			user.password,
+		);
 		if (!isPasswordValid) {
-			throw new Error('Incorrect password');
+			throw new UnauthorizedException(
+				'El correo electrónico o la contraseña son incorrectos.',
+			);
 		}
 
 		// Usamos this.secret
