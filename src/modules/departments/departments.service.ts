@@ -23,27 +23,39 @@ export class DepartmentsService {
 			);
 		}
 
+		let userToPromote: any = null;
+
 		// Validar jefe de departamento si se proporciona
 		if (dto.headUserId) {
-			await this.validateHeadUser(dto.headUserId);
+			const user = await this.validateAndPrepareHeadAssignment(dto.headUserId);
+			if (user.role === Role.MEMBER) {
+				userToPromote = user;
+			}
 		}
 
 		try {
-			return await this.prisma.department.create({
-				data: {
-					name: dto.name,
-					headUserId: dto.headUserId || null,
-					isPublic: dto.isPublic ?? true,
-					enrollmentCode: dto.enrollmentCode || null,
-				},
-				include: { head: true },
+			return await this.prisma.$transaction(async (tx) => {
+				if (userToPromote) {
+					await tx.user.update({
+						where: { id: userToPromote.id },
+						data: { role: Role.DEPARTMENT_HEAD },
+					});
+				}
+
+				return await tx.department.create({
+					data: {
+						name: dto.name,
+						headUserId: dto.headUserId || null,
+						isPublic: dto.isPublic ?? true,
+						enrollmentCode: dto.enrollmentCode || null,
+					},
+					include: { head: true },
+				});
 			});
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError) {
 				if (error.code === 'P2002') {
-					throw new ConflictException(
-						'El nombre del departamento o el código ya están registrados',
-					);
+					throw new ConflictException('El nombre o código ya existe');
 				}
 			}
 
@@ -190,11 +202,6 @@ export class DepartmentsService {
 		if (!existing)
 			throw new NotFoundException('Departamento no encontrado');
 
-		// Validar jefe de departamento si se proporciona
-		if (dto.headUserId) {
-			await this.validateHeadUser(dto.headUserId);
-		}
-
 		// Validar consistencia de código si se cambia a restringido
 		const isPublic = dto.isPublic ?? existing.isPublic;
 		const enrollmentCode = dto.enrollmentCode ?? existing.enrollmentCode;
@@ -205,11 +212,44 @@ export class DepartmentsService {
 			);
 		}
 
+		let userToPromote: any = null;
+		let oldHeadToDowngradeId: string | null = null;
+
+		// Si headUserId es enviado en el DTO (incluso si es null)
+		if (dto.headUserId !== undefined && dto.headUserId !== existing.headUserId) {
+			if (dto.headUserId) {
+				const user = await this.validateAndPrepareHeadAssignment(dto.headUserId, id);
+				if (user.role === Role.MEMBER) {
+					userToPromote = user;
+				}
+			}
+
+			if (existing.headUserId) {
+				oldHeadToDowngradeId = existing.headUserId;
+			}
+		}
+
 		try {
-			return await this.prisma.department.update({
-				where: { id },
-				data: dto,
-				include: { head: true },
+			return await this.prisma.$transaction(async (tx) => {
+				if (oldHeadToDowngradeId) {
+					await tx.user.update({
+						where: { id: oldHeadToDowngradeId },
+						data: { role: Role.MEMBER },
+					});
+				}
+
+				if (userToPromote) {
+					await tx.user.update({
+						where: { id: userToPromote.id },
+						data: { role: Role.DEPARTMENT_HEAD },
+					});
+				}
+
+				return await tx.department.update({
+					where: { id },
+					data: dto,
+					include: { head: true },
+				});
 			});
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -223,15 +263,30 @@ export class DepartmentsService {
 		}
 	}
 
-	private async validateHeadUser(userId: string) {
+	private async validateAndPrepareHeadAssignment(headUserId: string, currentDepartmentId?: string) {
 		const user = await this.prisma.user.findUnique({
-			where: { id: userId },
+			where: { id: headUserId },
 		});
-		if (!user || user.role !== Role.DEPARTMENT_HEAD) {
-			throw new BadRequestException(
-				'El usuario asignado debe existir y tener el rol de Jefe de Departamento',
-			);
+		if (!user) {
+			throw new NotFoundException('El usuario asignado no existe');
 		}
+
+		if (user.role === Role.TECHNICIAN) {
+			throw new BadRequestException('El usuario asignado no puede ser un técnico');
+		}
+
+		const existingDept = await this.prisma.department.findFirst({
+			where: {
+				headUserId,
+				NOT: currentDepartmentId ? { id: currentDepartmentId } : undefined,
+			},
+		});
+
+		if (existingDept) {
+			throw new ConflictException('El usuario ya es jefe de otro departamento');
+		}
+
+		return user;
 	}
 
 	async remove(id: string) {

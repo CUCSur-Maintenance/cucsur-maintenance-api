@@ -9,8 +9,14 @@ export class UserFiltersDto extends PaginationDto {
 	search?: string;
 
 	@IsOptional()
-	@IsEnum(Role)
-	role?: Role;
+	@Transform(({ value }) => {
+		if (typeof value === 'string') {
+			return value.split(',').map((v) => v.trim());
+		}
+		return value;
+	})
+	@IsEnum(Role, { each: true })
+	role?: Role | Role[];
 
 	@IsOptional()
 	@IsString()

@@ -34,7 +34,13 @@ export class UsersService {
 			];
 		}
 
-		if (role) where.role = role;
+		if (role) {
+			if (Array.isArray(role)) {
+				where.role = { in: role };
+			} else {
+				where.role = role;
+			}
+		}
 		if (departmentId) where.departmentId = departmentId;
 		if (isActive !== undefined) where.isActive = isActive;
 
