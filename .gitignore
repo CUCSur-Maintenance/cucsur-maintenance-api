@@ -64,3 +64,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .agents/
 .antigravitycli
 skills-lock.json
+
+uploads/files/*
+!uploads/files/.gitkeep

@@ -11,9 +11,15 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { SlaModule } from './modules/sla/sla.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { UploadModule } from './modules/upload/upload.module';
+import { join } from 'path';
+import { ServeStaticModule } from '@nestjs/serve-static';
 
 @Module({
 	imports: [
+		ServeStaticModule.forRoot({
+			rootPath: join(__dirname, '..', 'uploads'),
+			serveRoot: '/files',
+		}),
 		PrismaModule,
 		AuthModule,
 		UsersModule,

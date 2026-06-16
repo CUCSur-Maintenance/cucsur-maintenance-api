@@ -133,25 +133,22 @@ model User {
 }
 
 model Department {
-  id        String   @id @default(nanoid())
-  name      String   @unique
+  id   String @id @default(nanoid())
+  name String @unique
 
-  isPublic       Boolean  @default(true)  // true = Ingeniería (Libre), false = Lab Química (Restringido)
-  enrollmentCode String?  @unique         // Ej: "LAB-QUIMICA-26" (Solo si isPublic es false)
+  requiresApproval Boolean @default(true)
+  isPublic         Boolean @default(true)
+  enrollmentCode   String? @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Jefe actual del departamento
   headUserId String? @unique
   head       User?   @relation("DepartmentHead", fields: [headUserId], references: [id])
 
-  // Miembros del departamento
-  members User[] @relation("DepartmentMembers")
-  // Reportes que pertenecen a este departamento
-  reports Report[]
-  // Relación inversa para saber qué códigos de acceso de Jefe apuntan aquí
-  accessCodes    AccessCode[]
+  members     User[]       @relation("DepartmentMembers")
+  reports     Report[]
+  accessCodes AccessCode[]
 
   @@map("departments")
 }
@@ -159,12 +156,11 @@ model Department {
 model Report {
   id           String     @id @default(cuid())
   type         ReportType
-  // Tipo de falla o servicio (uno de los dos, según `type`)
-  subcategory  String? // Falla específica
+  subcategory  String
   sede         Campus
-  location     String // Ubicación específica: edificio, aula, área
+  location     String
   description  String
-  evidenceUrls String[] // URLs de fotos/archivos subidos
+  evidenceUrls String[]
 
   status   ReportStatus @default(PENDING_APPROVAL)
   priority Priority     @default(NORMAL)
@@ -176,24 +172,16 @@ model Report {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // SLA: si el jefe no actúa antes de esta fecha, escala automáticamente
   slaDeadline DateTime?
-
-  // ── Relaciones ──
-
-  // Quién creó el reporte
   createdById String
-  createdBy   User   @relation("ReportCreator", fields: [createdById], references: [id])
+  createdBy   User      @relation("ReportCreator", fields: [createdById], references: [id])
 
-  // Departamento al que pertenece (null si usuario sin dpto.)
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id])
 
-  // Técnico asignado (solo cuando status = ASSIGNED o posterior)
   assignedToId String?
   assignedTo   User?   @relation("ReportAssignee", fields: [assignedToId], references: [id])
 
-  // Historial de cambios de estado
   statusHistory ReportStatusHistory[]
 
   notifications Notification[]
@@ -201,17 +189,15 @@ model Report {
   @@map("reports")
 }
 
-// Registro de cada cambio de estado de un reporte
 model ReportStatusHistory {
   id        String       @id @default(cuid())
   status    ReportStatus
-  comment   String? // Motivo de rechazo, evidencia de resolución, etc.
+  comment   String?
   createdAt DateTime     @default(now())
 
   reportId String
   report   Report @relation(fields: [reportId], references: [id])
 
-  // Quién realizó el cambio
   changedById String
   changedBy   User   @relation(fields: [changedById], references: [id])
 
@@ -230,10 +216,10 @@ model AccessCode {
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id])
 
-  createdAt   DateTime       @default(now())
-  expiresAt   DateTime // El encargado define cuándo vence
+  createdAt DateTime @default(now())
+  expiresAt DateTime // El encargado define cuándo vence
 
-  users       User[]   @relation("UserAccessCode")
+  users User[] @relation("UserAccessCode")
 
   @@map("access_codes")
 }
