@@ -13,12 +13,11 @@ import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangeRoleDto } from './dto/chnage-role.dto';
 import { AssignDepartmentDto } from './dto/assign-department.dto';
-import { AuthGuard } from '@/common/guards/auth.guard';
-import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { Role } from '@prisma/client';
 import { UserFiltersDto } from './dto/user-filters.dto';
 import { Query } from '@nestjs/common';
+import { TechnicianFiltersDto } from './dto/technician-filters.dto';
 
 // @UseGuards(AuthGuard, RolesGuard)
 @Controller('users')
@@ -28,6 +27,11 @@ export class UsersController {
 	@Get('list')
 	findAll(@Query() filters: UserFiltersDto) {
 		return this.usersService.findAll(filters);
+	}
+
+	@Get('technician/list')
+	findTechnicians(@Query() filters: TechnicianFiltersDto) {
+		return this.usersService.findTechnicians(filters);
 	}
 
 	@Get('view/:id')

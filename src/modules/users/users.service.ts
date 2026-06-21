@@ -9,6 +9,7 @@ import { Prisma, Role } from '@prisma/client';
 import {} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UserFiltersDto } from './dto/user-filters.dto';
+import { TechnicianFiltersDto } from './dto/technician-filters.dto';
 
 @Injectable()
 export class UsersService {
@@ -208,6 +209,57 @@ export class UsersService {
 		});
 	}
 
+	async findTechnicians(filters: TechnicianFiltersDto) {
+		const page = filters.page ?? 1;
+		const limit = filters.limit ?? 10;
+		const skip = (page - 1) * limit;
+
+		const where = {
+			isActive: true,
+			role: Role.TECHNICIAN,
+
+			...(filters.specialty && {
+				specialty: filters.specialty,
+			}),
+
+			...(filters.search && {
+				name: {
+					contains: filters.search,
+				},
+			}),
+		};
+
+		const [data, total] = await this.prisma.$transaction([
+			this.prisma.user.findMany({
+				where,
+				skip,
+				take: limit,
+				select: {
+					id: true,
+					name: true,
+					specialty: true,
+				},
+				orderBy: {
+					name: 'asc',
+				},
+			}),
+
+			this.prisma.user.count({
+				where,
+			}),
+		]);
+
+		return {
+			data,
+			meta: {
+				total,
+				page,
+				limit,
+				lastPage: Math.ceil(total / limit),
+				specialty: filters.specialty ?? 'ALL',
+			},
+		};
+	}
 	private async ensureUserExists(id: string) {
 		const user = await this.prisma.user.findUnique({ where: { id } });
 		if (!user)
