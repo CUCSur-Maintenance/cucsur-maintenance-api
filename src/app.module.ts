@@ -17,8 +17,8 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 @Module({
 	imports: [
 		ServeStaticModule.forRoot({
-			rootPath: join(__dirname, '..', 'uploads'),
-			serveRoot: '/files',
+			rootPath: join(process.cwd(), 'uploads'),
+			serveRoot: '/uploads',
 		}),
 		PrismaModule,
 		AuthModule,

@@ -40,18 +40,21 @@ export class ReportsController {
 		return this.reportsService.findAll(filters, user);
 	}
 
-	@Get(':id')
-	findOne(@Param('id') id: string) {
-		return this.reportsService.findOne(+id);
+	@Get('view/:id')
+	@ApiOperation({
+		summary: 'Obtener los detalles de un reporte específico y su historial de estados',
+	})
+	findOne(@Param('id') id: string, @GetUser() user: any) {
+		return this.reportsService.findOne(id, user);
 	}
 
 	@Patch(':id')
 	update(@Param('id') id: string, @Body() updateReportDto: UpdateReportDto) {
-		return this.reportsService.update(+id, updateReportDto);
+		return this.reportsService.update(id, updateReportDto);
 	}
 
 	@Delete(':id')
 	remove(@Param('id') id: string) {
-		return this.reportsService.remove(+id);
+		return this.reportsService.remove(id);
 	}
 }

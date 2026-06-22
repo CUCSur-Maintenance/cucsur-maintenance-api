@@ -9,6 +9,7 @@ import { Prisma, Role } from '@prisma/client';
 import {} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UserFiltersDto } from './dto/user-filters.dto';
+import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { TechnicianFiltersDto } from './dto/technician-filters.dto';
 
 @Injectable()
@@ -86,6 +87,9 @@ export class UsersService {
 				email: true,
 				role: true,
 				isActive: true,
+				avatarId: true,
+				departmentId: true,
+				specialty: true,
 				department: {
 					select: { id: true, name: true },
 				},
@@ -98,7 +102,7 @@ export class UsersService {
 		return user;
 	}
 
-	async updateProfile(userId: string, dto: UpdateUserDto) {
+	async updateProfile(userId: string, dto: UpdateMyProfileDto) {
 		await this.ensureUserExists(userId);
 
 		if (dto.password) {
@@ -113,9 +117,7 @@ export class UsersService {
 					id: true,
 					name: true,
 					email: true,
-					role: true,
-					departmentId: true,
-					createdAt: true,
+					avatarId: true,
 				},
 			});
 		} catch (error) {

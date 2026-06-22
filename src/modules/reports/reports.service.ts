@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { CreateReportDto } from './dto/create-report.dto';
 import { UpdateReportDto } from './dto/update-report.dto';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -280,15 +280,122 @@ export class ReportsService {
 		};
 	}
 
-	findOne(id: number) {
-		return `This action returns a #${id} report`;
+	async findOne(
+		id: string,
+		user: { id: string; role: Role; departmentId?: string | null },
+	) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+			include: {
+				createdBy: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						role: true,
+						avatarId: true,
+					},
+				},
+				department: {
+					select: { id: true, name: true },
+				},
+				assignedTo: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						role: true,
+						avatarId: true,
+					},
+				},
+				statusHistory: {
+					include: {
+						changedBy: {
+							select: {
+								id: true,
+								name: true,
+								email: true,
+								role: true,
+								avatarId: true,
+							},
+						},
+					},
+					orderBy: { createdAt: 'asc' },
+				},
+			},
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		// Check permissions based on user role
+		let hasAccess = false;
+
+		switch (user.role) {
+			case Role.MANAGER:
+				hasAccess = true;
+				break;
+
+			case Role.MEMBER:
+				hasAccess = report.createdById === user.id;
+				break;
+
+			case Role.DEPARTMENT_HEAD:
+				hasAccess =
+					!!user.departmentId &&
+					report.departmentId === user.departmentId;
+				break;
+
+			case Role.TECHNICIAN: {
+				if (report.assignedToId === user.id) {
+					hasAccess = true;
+					break;
+				}
+
+				const dbUser = await this.prisma.user.findUnique({
+					where: { id: user.id },
+					select: { specialty: true },
+				});
+				const specialty = dbUser?.specialty;
+
+				let matchingFaultTypes: FaultType[] = [];
+				if (specialty) {
+					if (specialty === TechnicianSpecialty.ELECTRICAL) matchingFaultTypes = [FaultType.ELECTRICAL];
+					else if (specialty === TechnicianSpecialty.PLUMBING) matchingFaultTypes = [FaultType.PLUMBING];
+					else if (specialty === TechnicianSpecialty.HVAC) matchingFaultTypes = [FaultType.AC];
+					else if (specialty === TechnicianSpecialty.COMPUTER) matchingFaultTypes = [FaultType.COMPUTER];
+					else if (specialty === TechnicianSpecialty.GENERAL) {
+						matchingFaultTypes = [
+							FaultType.ELECTRICAL,
+							FaultType.PLUMBING,
+							FaultType.AC,
+							FaultType.COMPUTER,
+							FaultType.FURNITURE,
+							FaultType.OTHER,
+						];
+					}
+				}
+
+				hasAccess =
+					!!report.faultType &&
+					matchingFaultTypes.includes(report.faultType);
+				break;
+			}
+		}
+
+		if (!hasAccess) {
+			throw new ForbiddenException('No tiene permisos para ver este reporte.');
+		}
+
+		return report;
 	}
 
-	update(id: number, updateReportDto: UpdateReportDto) {
+	update(id: string, updateReportDto: UpdateReportDto) {
 		return `This action updates a #${id} report`;
 	}
 
-	remove(id: number) {
+	remove(id: string) {
 		return `This action removes a #${id} report`;
 	}
 }

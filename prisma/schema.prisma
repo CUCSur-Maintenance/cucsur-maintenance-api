@@ -102,6 +102,7 @@ model User {
   password  String
   role      Role     @default(MEMBER)
   isActive  Boolean  @default(true)
+  avatarId  String   @default("avatar-00")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

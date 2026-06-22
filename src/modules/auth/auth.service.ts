@@ -23,14 +23,28 @@ export class AuthService {
 				email: true,
 				name: true,
 				role: true,
+				isActive: true,
+				avatarId: true,
+				department: {
+					select: {
+						id: true,
+						name: true,
+					},
+				},
 				password: true,
-				departmentId: true,
 			},
 		});
 
 		if (!user) {
 			throw new UnauthorizedException(
 				'El correo electrónico o la contraseña son incorrectos.',
+			);
+		}
+
+		// ponytail: check isActive status during login to prevent inactive users from authenticating
+		if (!user.isActive) {
+			throw new UnauthorizedException(
+				'Su cuenta está inactiva. Por favor, contacte al administrador.',
 			);
 		}
 
@@ -48,7 +62,7 @@ export class AuthService {
 			id: user.id,
 			email: user.email,
 			role: user.role,
-			departmentId: user.departmentId,
+			departmentId: user.department?.id,
 		})
 			.setProtectedHeader({ alg: 'HS256' })
 			.setIssuedAt()

@@ -8,7 +8,6 @@ import {
 	IsString,
 	MinLength,
 } from 'class-validator';
-import { Role } from '@prisma/client';
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {
 	@IsOptional()
@@ -21,7 +20,7 @@ export class UpdateUserDto extends PartialType(CreateUserDto) {
 
 	@IsOptional()
 	@IsString()
-	@MinLength(6, { message: 'La contraseña debe tener al menos 6 caracteres' })
+	@MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
 	password?: string;
 
 	@IsOptional()
