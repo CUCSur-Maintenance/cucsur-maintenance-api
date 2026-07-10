@@ -12,13 +12,23 @@ import {
 import { ReportsService } from './reports.service';
 import { CreateReportDto } from './dto/create-report.dto';
 import { UpdateReportDto } from './dto/update-report.dto';
+import { UpdatePriorityDto } from './dto/update-priority.dto';
+import { ApproveReportDto } from './dto/approve-report.dto';
+import { RejectReportDto } from './dto/reject-report.dto';
 import { ApiOperation } from '@nestjs/swagger';
 import { AuthGuard } from '@/common/guards/auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { Role } from '@prisma/client';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { GetUser } from '@/common/decorators/get-user.decorator';
+import type { ActiveUser } from '@/interface/active-user.interface';
+import { CreateWorkLogDto } from './dto/create-work-log.dto';
+import { AssignReportDto } from './dto/assign-report.dto';
+import { StatusCommentDto } from './dto/status-comment.dto';
 
 @Controller('reports')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
 export class ReportsController {
 	constructor(private readonly reportsService: ReportsService) {}
 
@@ -28,7 +38,7 @@ export class ReportsController {
 		description:
 			'Bifurca el flujo automáticamente según el tipo de reporte, rol del creador y estado de aprobación del departamento.',
 	})
-	create(@Body() dto: CreateReportDto, @GetUser() user: any) {
+	create(@Body() dto: CreateReportDto, @GetUser() user: ActiveUser) {
 		return this.reportsService.create(dto, user);
 	}
 
@@ -36,24 +46,173 @@ export class ReportsController {
 	@ApiOperation({
 		summary: 'Listar reportes con paginación, filtros y búsqueda',
 	})
-	findAll(@Query() filters: ReportFiltersDto, @GetUser() user: any) {
+	findAll(@Query() filters: ReportFiltersDto, @GetUser() user: ActiveUser) {
 		return this.reportsService.findAll(filters, user);
 	}
 
-	@Get('view/:id')
+	@Get('faults/stats')
+	@Roles(Role.MANAGER)
 	@ApiOperation({
-		summary: 'Obtener los detalles de un reporte específico y su historial de estados',
+		summary: 'Obtener estadísticas de fallas de mantenimiento',
 	})
-	findOne(@Param('id') id: string, @GetUser() user: any) {
+	getFaultsStats() {
+		return this.reportsService.getFaultsStats();
+	}
+
+	@Get('services/stats')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Obtener estadísticas de solicitudes de servicio',
+	})
+	getServicesStats() {
+		return this.reportsService.getServicesStats();
+	}
+
+	@Get(':id/view')
+	@ApiOperation({
+		summary:
+			'Obtener los detalles de un reporte específico y su historial de estados',
+	})
+	findOne(@Param('id') id: string, @GetUser() user: ActiveUser) {
 		return this.reportsService.findOne(id, user);
 	}
 
-	@Patch(':id')
+	@Patch(':id/reject')
+	@Roles(Role.DEPARTMENT_HEAD, Role.MANAGER)
+	@ApiOperation({
+		summary: 'Rechazar un reporte',
+	})
+	reject(
+		@Param('id') id: string,
+		@Body() rejectReportDto: RejectReportDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.reject(id, rejectReportDto, user);
+	}
+
+	@Patch(':id/approve')
+	@Roles(Role.DEPARTMENT_HEAD, Role.MANAGER)
+	@ApiOperation({
+		summary: 'Aprobar un reporte y va a la cola del Servicios Generales',
+	})
+	approve(
+		@Param('id') id: string,
+		@Body() approveReportDto: ApproveReportDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.approve(id, approveReportDto, user);
+	}
+
+	@Post(':id/logs')
+	@Roles(Role.TECHNICIAN)
+	@ApiOperation({
+		summary: 'Agregar un comentario de trabajo al reporte',
+	})
+	addWorkLog(
+		@Param('id') reportId: string,
+		@Body() dto: CreateWorkLogDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.addWorkLog(reportId, dto, user);
+	}
+
+	@Patch(':id/assign')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Asignar un técnico a un reporte aprobado',
+	})
+	assign(
+		@Param('id') id: string,
+		@Body() dto: AssignReportDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.assign(id, dto, user);
+	}
+
+	@Patch(':id/reassign')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Reasignar un técnico a un reporte',
+	})
+	reassign(
+		@Param('id') id: string,
+		@Body() dto: AssignReportDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.reassign(id, dto, user);
+	}
+
+	@Patch(':id/start')
+	@Roles(Role.TECHNICIAN, Role.MANAGER)
+	@ApiOperation({
+		summary: 'Iniciar el trabajo en un reporte asignado',
+	})
+	start(
+		@Param('id') id: string,
+		@Body() dto: StatusCommentDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.start(id, dto, user);
+	}
+
+	@Patch(':id/resolve')
+	@Roles(Role.TECHNICIAN, Role.MANAGER)
+	@ApiOperation({
+		summary: 'Marcar un reporte en progreso como resuelto',
+	})
+	resolve(
+		@Param('id') id: string,
+		@Body() dto: StatusCommentDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.resolve(id, dto, user);
+	}
+
+	@Patch(':id/close')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Verificar y cerrar un reporte resuelto',
+	})
+	close(
+		@Param('id') id: string,
+		@Body() dto: StatusCommentDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.close(id, dto, user);
+	}
+
+	@Patch(':id/cancel')
+	@Roles(Role.MEMBER, Role.MANAGER)
+	@ApiOperation({
+		summary: 'Cancelar un reporte (por el creador o manager)',
+	})
+	cancel(
+		@Param('id') id: string,
+		@Body() dto: StatusCommentDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.cancel(id, dto, user);
+	}
+
+	@Patch(':id/priority')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Cambiar la prioridad de un reporte',
+	})
+	updatePriority(
+		@Param('id') id: string,
+		@Body() dto: UpdatePriorityDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.updatePriority(id, dto, user);
+	}
+
+	@Patch(':id/edit')
 	update(@Param('id') id: string, @Body() updateReportDto: UpdateReportDto) {
 		return this.reportsService.update(id, updateReportDto);
 	}
 
-	@Delete(':id')
+	@Delete(':id/remove')
 	remove(@Param('id') id: string) {
 		return this.reportsService.remove(id);
 	}

@@ -9,12 +9,13 @@ import {
 	ServiceType,
 	Campus,
 } from '@prisma/client';
-import { IsOptional, IsString, IsEnum } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, IsEnum, IsDateString } from 'class-validator';
 
 export class ReportFiltersDto extends PaginationDto {
 	@ApiPropertyOptional({
 		description:
-			'Término de búsqueda para descripción, subcategoría, ubicación, creador, técnico o departamento',
+			'Término de búsqueda para subcategoría, ubicación, creador, técnico o departamento',
 	})
 	@IsOptional()
 	@IsString()
@@ -25,10 +26,16 @@ export class ReportFiltersDto extends PaginationDto {
 	@IsEnum(ReportType)
 	type?: ReportType;
 
-	@ApiPropertyOptional({ enum: ReportStatus })
+	@ApiPropertyOptional({ enum: ReportStatus, isArray: true })
 	@IsOptional()
-	@IsEnum(ReportStatus)
-	status?: ReportStatus;
+	@Transform(({ value }) => {
+		if (typeof value === 'string') {
+			return value.split(',').map((v) => v.trim() as ReportStatus);
+		}
+		return value;
+	})
+	@IsEnum(ReportStatus, { each: true })
+	status?: ReportStatus | ReportStatus[];
 
 	@ApiPropertyOptional({ enum: Priority })
 	@IsOptional()
@@ -69,4 +76,14 @@ export class ReportFiltersDto extends PaginationDto {
 	@IsOptional()
 	@IsString()
 	createdById?: string;
+
+	@ApiPropertyOptional({ description: 'Fecha de inicio del rango de búsqueda (ISO-8601)' })
+	@IsOptional()
+	@IsDateString({}, { message: 'startDate debe ser una cadena de fecha válida.' })
+	startDate?: string;
+
+	@ApiPropertyOptional({ description: 'Fecha de fin del rango de búsqueda (ISO-8601)' })
+	@IsOptional()
+	@IsDateString({}, { message: 'endDate debe ser una cadena de fecha válida.' })
+	endDate?: string;
 }

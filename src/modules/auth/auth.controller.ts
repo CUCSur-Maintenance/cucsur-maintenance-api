@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { ValidateCodeDto } from './dto/validate-code.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -20,7 +22,12 @@ export class AuthController {
 	}
 
 	@Post('register')
-	async register(@Body() dto: LoginDto) {
+	async register(@Body() dto: RegisterDto) {
 		return this.authService.register(dto);
+	}
+
+	@Post('validate-code')
+	async validateCode(@Body() dto: ValidateCodeDto) {
+		return this.authService.validateAccessCode(dto.code);
 	}
 }

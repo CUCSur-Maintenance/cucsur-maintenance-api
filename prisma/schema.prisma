@@ -33,17 +33,17 @@ enum ReportType {
 enum FaultType {
   ELECTRICAL
   PLUMBING
-  AC // Aire acondicionado / HVAC
+  AC
   COMPUTER
   FURNITURE
   OTHER
 }
 
 enum ServiceType {
-  WATER // Garrafón de agua
-  CLEANING // Limpieza / basura
-  SUPPLIES // Materiales de oficina
-  FURNITURE_LOAN // Préstamo de mobiliario
+  WATER
+  CLEANING
+  SUPPLIES
+  FURNITURE_LOAN
 }
 
 enum TechnicianSpecialty {
@@ -55,29 +55,28 @@ enum TechnicianSpecialty {
 }
 
 enum ReportStatus {
-  PENDING_APPROVAL // Esperando aprobación del jefe
-  APPROVED // Aprobado por jefe, en espera de asignación
-  REJECTED // Rechazado (por jefe o encargado)
-  ASSIGNED // Asignado a un técnico
-  IN_PROGRESS // Técnico trabajando en ello
-  RESOLVED // Resuelto por el técnico
-  CLOSED // Confirmado y cerrado por encargado
-  CANCELLED // Cancelado por el miembro
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
 }
 
 // Lo que el afectado siente/percibe. Un campo de opción simple (ej. "¿Esta falla impide las actividades normales?").
 enum ImpactLevel {
-  LOW // No afecta actividades (ej. estética, ruido leve)
-  MEDIUM // Afecta parcialmente (ej. un proyector falla, pero hay pizarrón)
-  HIGH // Detiene la operación (ej. sin luz en todo el laboratorio)
+  LOW
+  MEDIUM
+  HIGH
 }
 
-// Prioridad del reporte, que puede ser ajustada por el encargado
 enum Priority {
   LOW // Sin departamento asignado — automático
-  NORMAL // Default al crear reporte
-  HIGH // El Encargado puede subir la prioridad
-  URGENT // El Encargado puede marcar como urgente
+  NORMAL
+  HIGH
+  URGENT
 }
 
 enum Campus {
@@ -102,7 +101,7 @@ model User {
   password  String
   role      Role     @default(MEMBER)
   isActive  Boolean  @default(true)
-  avatarId  String   @default("avatar-00")
+  avatar    Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -129,6 +128,7 @@ model User {
 
   accessCodeId String?
   accessCode   AccessCode? @relation("UserAccessCode", fields: [accessCodeId], references: [id])
+  workLogs     WorkLog[]
 
   @@map("users")
 }
@@ -186,6 +186,7 @@ model Report {
   statusHistory ReportStatusHistory[]
 
   notifications Notification[]
+  workLogs      WorkLog[]
 
   @@map("reports")
 }
@@ -203,6 +204,20 @@ model ReportStatusHistory {
   changedBy   User   @relation(fields: [changedById], references: [id])
 
   @@map("report_status_history")
+}
+
+model WorkLog {
+  id        String   @id @default(cuid())
+  comment   String
+  createdAt DateTime @default(now())
+
+  reportId String
+  report   Report @relation(fields: [reportId], references: [id])
+
+  technicianId String
+  technician   User   @relation(fields: [technicianId], references: [id])
+
+  @@map("work_logs")
 }
 
 // Códigos de acceso para registrar técnicos y jefes de departamento

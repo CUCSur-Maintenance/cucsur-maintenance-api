@@ -5,18 +5,42 @@ import {
 } from '@nestjs/common';
 import { CreateAccessCodeDto } from './dto/create-access-code.dto';
 import { UpdateAccessCodeDto } from './dto/update-access-code.dto';
+import { AccessCodeFiltersDto } from './dto/access-code-filters.dto';
 import { PrismaService } from '@/prisma/prisma.service';
+import { AccessCodeRole } from '@prisma/client';
 
 @Injectable()
 export class AccessCodesService {
 	constructor(private prisma: PrismaService) {}
+
+	async getStats() {
+		const [total, departmentHeads, technicians, expired] =
+			await Promise.all([
+				this.prisma.accessCode.count(),
+				this.prisma.accessCode.count({
+					where: { role: AccessCodeRole.DEPARTMENT_HEAD },
+				}),
+				this.prisma.accessCode.count({
+					where: { role: AccessCodeRole.TECHNICIAN },
+				}),
+				this.prisma.accessCode.count({
+					where: { expiresAt: { lt: new Date() } },
+				}),
+			]);
+
+		return {
+			total,
+			forDepartmentHeads: departmentHeads,
+			forTechnicians: technicians,
+			expired,
+		};
+	}
 
 	async create(dto: CreateAccessCodeDto) {
 		const { role, departmentId } = dto;
 		let finalMaxUses = dto.maxUses;
 		let finalDepartmentId: string | undefined = departmentId;
 
-		//Regla 1 de Jefes de departamento
 		if (role === 'DEPARTMENT_HEAD') {
 			finalMaxUses = 1;
 			if (!departmentId) {
@@ -26,9 +50,8 @@ export class AccessCodesService {
 			}
 		}
 
-		//Regla 2 de Técnicos
 		if (role === 'TECHNICIAN') {
-			finalDepartmentId = undefined; //no se atan a un departamento especifico
+			finalDepartmentId = undefined;
 		}
 
 		return this.prisma.accessCode.create({
@@ -41,29 +64,93 @@ export class AccessCodesService {
 		});
 	}
 
-	async findAll(page = 1, limit = 10) {
+	async findAll(filters: AccessCodeFiltersDto) {
+		const {
+			page = 1,
+			limit = 10,
+			search,
+			role,
+			startDate,
+			endDate,
+			expiryStartDate,
+			expiryEndDate,
+		} = filters;
 		const skip = (page - 1) * limit;
 
-		const [data, total] = await this.prisma.accessCode
-			.findMany({
+		const conditions: any[] = [];
+
+		if (search) {
+			conditions.push({
+				OR: [
+					{ code: { contains: search, mode: 'insensitive' } },
+					{
+						department: {
+							name: { contains: search, mode: 'insensitive' },
+						},
+					},
+				],
+			});
+		}
+
+		if (role) {
+			conditions.push({ role });
+		}
+
+		if (startDate || endDate) {
+			const dateFilter: any = {};
+			if (startDate) {
+				dateFilter.gte = new Date(startDate);
+			}
+			if (endDate) {
+				const date = new Date(endDate);
+				if (endDate.length === 10 && !isNaN(date.getTime())) {
+					date.setUTCHours(23, 59, 59, 999);
+				}
+				dateFilter.lte = date;
+			}
+			conditions.push({ createdAt: dateFilter });
+		}
+
+		if (expiryStartDate || expiryEndDate) {
+			const dateFilter: any = {};
+			if (expiryStartDate) {
+				dateFilter.gte = new Date(expiryStartDate);
+			}
+			if (expiryEndDate) {
+				const date = new Date(expiryEndDate);
+				if (expiryEndDate.length === 10 && !isNaN(date.getTime())) {
+					date.setUTCHours(23, 59, 59, 999);
+				}
+				dateFilter.lte = date;
+			}
+			conditions.push({ expiresAt: dateFilter });
+		}
+
+		const where = conditions.length > 0 ? { AND: conditions } : {};
+
+		const [data, total] = await this.prisma.$transaction([
+			this.prisma.accessCode.findMany({
+				where,
 				skip,
 				take: limit,
-				orderBy: {
-					createdAt: 'desc',
+				include: {
+					department: {
+						select: { id: true, name: true },
+					},
 				},
-			})
-			.then(async (data) => {
-				const total = await this.prisma.accessCode.count();
-				return [data, total];
-			});
+				orderBy: { createdAt: 'desc' },
+			}),
+			this.prisma.accessCode.count({ where }),
+		]);
 
 		return {
 			data,
 			meta: {
 				total,
 				page,
-				limit,
-				totalPages: Math.ceil(Number(total) / Number(limit)),
+				lastPage: Math.ceil(total / limit),
+				hasNextPage: page < Math.ceil(total / limit),
+				hasPreviousPage: page > 1,
 			},
 		};
 	}

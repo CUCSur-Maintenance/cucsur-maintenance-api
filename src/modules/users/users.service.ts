@@ -3,6 +3,7 @@ import {
 	Injectable,
 	NotFoundException,
 	ConflictException,
+	ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Prisma, Role } from '@prisma/client';
@@ -10,13 +11,50 @@ import {} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UserFiltersDto } from './dto/user-filters.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
+import { UpdateAvatarDto } from './dto/update-avatar-dto';
 import { TechnicianFiltersDto } from './dto/technician-filters.dto';
+import { ActiveUser } from '@/interface/active-user.interface';
 
 @Injectable()
 export class UsersService {
 	constructor(private prisma: PrismaService) {}
 
-	async findAll(filters: UserFiltersDto) {
+	async getStats() {
+		const [
+			total,
+			departmentHeads,
+			technicians,
+			members,
+			actives,
+			inactives,
+		] = await Promise.all([
+			this.prisma.user.count(),
+			this.prisma.user.count({ where: { role: Role.DEPARTMENT_HEAD } }),
+			this.prisma.user.count({ where: { role: Role.TECHNICIAN } }),
+			this.prisma.user.count({ where: { role: Role.MEMBER } }),
+			this.prisma.user.count({ where: { isActive: true } }),
+			this.prisma.user.count({ where: { isActive: false } }),
+		]);
+
+		return {
+			total,
+			departmentHeads: departmentHeads,
+			technicians,
+			members,
+			actives,
+			inactives,
+		};
+	}
+
+	async findAll(user: ActiveUser, filters: UserFiltersDto) {
+		if (user.role === Role.DEPARTMENT_HEAD) {
+			filters.departmentId = user.departmentId || 'non-existent-id';
+		} else if (user.role !== Role.MANAGER) {
+			throw new ForbiddenException(
+				'No tiene permisos para listar usuarios.',
+			);
+		}
+
 		const {
 			page = 1,
 			limit = 10,
@@ -24,6 +62,7 @@ export class UsersService {
 			role,
 			departmentId,
 			isActive,
+			specialty,
 		} = filters;
 		const skip = (page - 1) * limit;
 
@@ -45,6 +84,7 @@ export class UsersService {
 		}
 		if (departmentId) where.departmentId = departmentId;
 		if (isActive !== undefined) where.isActive = isActive;
+		if (specialty) where.specialty = specialty;
 
 		const [data, total] = await this.prisma.$transaction([
 			this.prisma.user.findMany({
@@ -57,6 +97,8 @@ export class UsersService {
 					email: true,
 					role: true,
 					isActive: true,
+					avatar: true,
+					specialty: true,
 					department: {
 						select: { id: true, name: true },
 					},
@@ -78,7 +120,7 @@ export class UsersService {
 		};
 	}
 
-	async findOne(id: string) {
+	async findOne(id: string, requester?: ActiveUser) {
 		const user = await this.prisma.user.findUnique({
 			where: { id },
 			select: {
@@ -87,7 +129,7 @@ export class UsersService {
 				email: true,
 				role: true,
 				isActive: true,
-				avatarId: true,
+				avatar: true,
 				departmentId: true,
 				specialty: true,
 				department: {
@@ -99,6 +141,30 @@ export class UsersService {
 
 		if (!user)
 			throw new NotFoundException(`Usuario con ID ${id} no encontrado`);
+
+		if (requester) {
+			if (requester.role === Role.MANAGER) {
+				// Manager can view any profile
+			} else if (requester.id === user.id) {
+				// Anyone can view their own profile
+			} else if (requester.role === Role.DEPARTMENT_HEAD) {
+				// Department head can only view users in their own department
+				if (
+					!requester.departmentId ||
+					user.departmentId !== requester.departmentId
+				) {
+					throw new ForbiddenException(
+						'No tiene permisos para ver este perfil.',
+					);
+				}
+			} else {
+				// Members/Technicians cannot view other profiles
+				throw new ForbiddenException(
+					'No tiene permisos para ver este perfil.',
+				);
+			}
+		}
+
 		return user;
 	}
 
@@ -117,7 +183,7 @@ export class UsersService {
 					id: true,
 					name: true,
 					email: true,
-					avatarId: true,
+					avatar: true,
 				},
 			});
 		} catch (error) {
@@ -132,8 +198,48 @@ export class UsersService {
 		}
 	}
 
-	async update(id: string, updateData: UpdateUserDto) {
-		await this.ensureUserExists(id);
+	async updateAvatar(userId: string, dto: UpdateAvatarDto) {
+		await this.ensureUserExists(userId);
+
+		// ponytail: storing the avatar configuration directly as a JSON value
+		return await this.prisma.user.update({
+			where: { id: userId },
+			data: { avatar: dto as any },
+			select: {
+				id: true,
+				name: true,
+				email: true,
+				avatar: true,
+			},
+		});
+	}
+
+	async update(
+		id: string,
+		updateData: UpdateUserDto,
+		requester?: ActiveUser,
+	) {
+		const user = await this.ensureUserExists(id);
+
+		if (requester) {
+			if (requester.role === Role.MANAGER) {
+				// Manager can edit any user
+			} else if (requester.role === Role.DEPARTMENT_HEAD) {
+				// Department head can only edit users in their own department
+				if (
+					!requester.departmentId ||
+					user.departmentId !== requester.departmentId
+				) {
+					throw new ForbiddenException(
+						'No tiene permisos para editar este usuario.',
+					);
+				}
+			} else {
+				throw new ForbiddenException(
+					'No tiene permisos para editar este usuario.',
+				);
+			}
+		}
 
 		if (updateData.password) {
 			updateData.password = await bcrypt.hash(updateData.password, 10);
@@ -191,8 +297,23 @@ export class UsersService {
 		});
 	}
 
-	async deactivate(id: string) {
+	async deactivate(id: string, requester: ActiveUser) {
 		await this.ensureUserExists(id);
+
+		const user = await this.prisma.user.findUnique({
+			where: { id },
+			select: { departmentId: true },
+		});
+
+		if (
+			requester.role !== Role.MANAGER &&
+			(!requester.departmentId ||
+				user?.departmentId !== requester.departmentId)
+		) {
+			throw new ForbiddenException(
+				'No tiene permisos para desactivar este usuario.',
+			);
+		}
 
 		return await this.prisma.user.update({
 			where: { id },
@@ -201,8 +322,23 @@ export class UsersService {
 		});
 	}
 
-	async activate(id: string) {
+	async activate(id: string, requester: ActiveUser) {
 		await this.ensureUserExists(id);
+
+		const user = await this.prisma.user.findUnique({
+			where: { id },
+			select: { departmentId: true },
+		});
+
+		if (
+			requester.role !== Role.MANAGER &&
+			(!requester.departmentId ||
+				user?.departmentId !== requester.departmentId)
+		) {
+			throw new ForbiddenException(
+				'No tiene permisos para activar este usuario.',
+			);
+		}
 
 		return await this.prisma.user.update({
 			where: { id },
@@ -239,7 +375,9 @@ export class UsersService {
 				select: {
 					id: true,
 					name: true,
+					email: true,
 					specialty: true,
+					avatar: true,
 				},
 				orderBy: {
 					name: 'asc',

@@ -11,23 +11,13 @@ import { Role } from '@prisma/client';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
-/**
- * ESTRUCTURA DEL PAYLOAD DEL JWT
- */
-interface AuthenticatedUser {
-	id: string;
-	email: string;
-	role: Role;
-	departmentId?: string;
-	fullName?: string;
-	[key: string]: unknown;
-}
+import { ActiveUser } from '@/interface/active-user.interface';
 
 /**
  * Interface extendida para incluir al usuario tipado en el Request
  */
 interface RequestWithUser extends Request {
-	user?: AuthenticatedUser;
+	user?: ActiveUser;
 }
 
 /**
@@ -67,7 +57,7 @@ export class AuthGuard implements CanActivate {
 
 		if (!token) {
 			throw new UnauthorizedException(
-				'No se proporcionó un token de acceso.',
+				'No tienes permiso para acceder a este recurso.',
 			);
 		}
 
@@ -76,8 +66,7 @@ export class AuthGuard implements CanActivate {
 			const { payload } = await jwtVerify(token, this.jwtSecret);
 
 			// 3. Inyectar el payload (usuario) en el request
-			// Castear a AuthenticatedUser para mantener el tipado estricto
-			request.user = payload as unknown as AuthenticatedUser;
+			request.user = payload as unknown as ActiveUser;
 		} catch {
 			throw new UnauthorizedException(
 				'El token ha expirado o es inválido. Por favor, inicia sesión de nuevo.',

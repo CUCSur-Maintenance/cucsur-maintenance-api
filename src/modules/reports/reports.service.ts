@@ -1,6 +1,14 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+	Injectable,
+	NotFoundException,
+	ForbiddenException,
+	BadRequestException,
+} from '@nestjs/common';
 import { CreateReportDto } from './dto/create-report.dto';
 import { UpdateReportDto } from './dto/update-report.dto';
+import { UpdatePriorityDto } from './dto/update-priority.dto';
+import { ApproveReportDto } from './dto/approve-report.dto';
+import { RejectReportDto } from './dto/reject-report.dto';
 import { PrismaService } from '@/prisma/prisma.service';
 import {
 	ReportStatus,
@@ -12,15 +20,16 @@ import {
 	TechnicianSpecialty,
 } from '@prisma/client';
 import { ReportFiltersDto } from './dto/report-filters.dto';
+import { ActiveUser } from '@/interface/active-user.interface';
+import { CreateWorkLogDto } from './dto/create-work-log.dto';
+import { AssignReportDto } from './dto/assign-report.dto';
+import { StatusCommentDto } from './dto/status-comment.dto';
 
 @Injectable()
 export class ReportsService {
 	constructor(private prisma: PrismaService) {}
 
-	async create(
-		dto: CreateReportDto,
-		creator: { id: string; role: Role; departmentId?: string | null },
-	) {
+	async create(dto: CreateReportDto, creator: ActiveUser) {
 		if (!creator) {
 			throw new NotFoundException('Usuario creador no encontrado.');
 		}
@@ -116,10 +125,119 @@ export class ReportsService {
 		});
 	}
 
-	async findAll(
-		filters: ReportFiltersDto,
-		user: { id: string; role: Role; departmentId?: string | null },
-	) {
+	async getFaultsStats() {
+		return this.getReportStats(ReportType.FAULT);
+	}
+
+	async getServicesStats() {
+		return this.getReportStats(ReportType.SERVICE_REQUEST);
+	}
+
+	private async getReportStats(type: ReportType) {
+		const now = new Date();
+		const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+		// ponytail: Perform db-level aggregations and groupBy to avoid loading all reports into memory.
+		const [
+			total,
+			pendingApproval,
+			inAttention,
+			resolved,
+			escalated,
+			statusGroups,
+			priorityGroups,
+			sedeGroups,
+			recentResolvedReports,
+		] = await Promise.all([
+			this.prisma.report.count({ where: { type } }),
+			this.prisma.report.count({ where: { type, status: ReportStatus.PENDING_APPROVAL } }),
+			this.prisma.report.count({
+				where: { type, status: { in: [ReportStatus.ASSIGNED, ReportStatus.IN_PROGRESS] } },
+			}),
+			this.prisma.report.count({
+				where: { type, status: { in: [ReportStatus.RESOLVED, ReportStatus.CLOSED] } },
+			}),
+			this.prisma.report.count({
+				where: {
+					type,
+					status: {
+						notIn: [
+							ReportStatus.RESOLVED,
+							ReportStatus.CLOSED,
+							ReportStatus.CANCELLED,
+							ReportStatus.REJECTED,
+						],
+					},
+					slaDeadline: { lt: now },
+				},
+			}),
+			this.prisma.report.groupBy({
+				by: ['status'],
+				where: { type },
+				_count: { id: true },
+			}),
+			this.prisma.report.groupBy({
+				by: ['priority'],
+				where: { type },
+				_count: { id: true },
+			}),
+			this.prisma.report.groupBy({
+				by: ['sede'],
+				where: { type },
+				_count: { id: true },
+			}),
+			// Fetch only resolved/closed reports from the last 30 days to calculate average resolution time
+			this.prisma.report.findMany({
+				where: {
+					type,
+					status: { in: [ReportStatus.RESOLVED, ReportStatus.CLOSED] },
+					updatedAt: { gte: thirtyDaysAgo },
+				},
+				select: {
+					createdAt: true,
+					updatedAt: true,
+				},
+			}),
+		]);
+
+		// Map grouped counts from Prisma arrays to standard records/objects
+		const byStatus = statusGroups.reduce(
+			(acc, curr) => ({ ...acc, [curr.status]: curr._count.id }),
+			{},
+		);
+		const byPriority = priorityGroups.reduce(
+			(acc, curr) => ({ ...acc, [curr.priority]: curr._count.id }),
+			{},
+		);
+		const bySede = sedeGroups.reduce(
+			(acc, curr) => ({ ...acc, [curr.sede]: curr._count.id }),
+			{},
+		);
+
+		// Calculate average resolution time for the last 30 days
+		let totalResolutionTime = 0;
+		for (const r of recentResolvedReports) {
+			totalResolutionTime += r.updatedAt.getTime() - r.createdAt.getTime();
+		}
+		const avgResolutionTime =
+			recentResolvedReports.length > 0
+				? totalResolutionTime / recentResolvedReports.length
+				: 0;
+
+		return {
+			total,
+			pendingApproval,
+			inAttention,
+			escalated,
+			resolved,
+			byStatus,
+			byPriority,
+			bySede,
+			avgResolutionTime, // in milliseconds (last 30 days only)
+		};
+	}
+
+	async findAll(filters: ReportFiltersDto, user: ActiveUser) {
 		const {
 			page = 1,
 			limit = 10,
@@ -134,6 +252,8 @@ export class ReportsService {
 			departmentId,
 			assignedToId,
 			createdById,
+			startDate,
+			endDate,
 		} = filters;
 		const skip = (page - 1) * limit;
 
@@ -143,7 +263,6 @@ export class ReportsService {
 			// ponytail: contains search relies on database sequential/index scan on text fields. Upgrade to full-text search (tsvector/trgm) if table grows to millions of rows.
 			conditions.push({
 				OR: [
-					{ description: { contains: search, mode: 'insensitive' } },
 					{ subcategory: { contains: search, mode: 'insensitive' } },
 					{ location: { contains: search, mode: 'insensitive' } },
 					{
@@ -166,7 +285,12 @@ export class ReportsService {
 		}
 
 		if (type) conditions.push({ type });
-		if (status) conditions.push({ status });
+		if (status) {
+			// ponytail: supports querying a single status or multiple statuses via an array using Prisma's "in" operator.
+			conditions.push({
+				status: Array.isArray(status) ? { in: status } : status,
+			});
+		}
 		if (priority) conditions.push({ priority });
 		if (impact) conditions.push({ impact });
 		if (faultType) conditions.push({ faultType });
@@ -176,22 +300,38 @@ export class ReportsService {
 		if (assignedToId) conditions.push({ assignedToId });
 		if (createdById) conditions.push({ createdById });
 
+		if (startDate || endDate) {
+			const dateFilter: any = {};
+			if (startDate) {
+				dateFilter.gte = new Date(startDate);
+			}
+			if (endDate) {
+				const date = new Date(endDate);
+				// ponytail: Simple heuristic to set end of day for YYYY-MM-DD query parameters.
+				if (endDate.length === 10 && !isNaN(date.getTime())) {
+					date.setUTCHours(23, 59, 59, 999);
+				}
+				dateFilter.lte = date;
+			}
+			conditions.push({ createdAt: dateFilter });
+		}
+
 		// Apply Role-based visibility restrictions
 		switch (user.role) {
 			case Role.MEMBER:
-				// Un Miembro SOLO ve los reportes que él mismo creó
+				// A Member only sees the reports he created
 				conditions.push({ createdById: user.id });
 				break;
 
 			case Role.DEPARTMENT_HEAD:
-				// Un Jefe de Depto. SOLO ve reportes de su propio departamento
+				// A Department Head only sees the reports of his own department
 				conditions.push({
 					departmentId: user.departmentId || 'non-existent-id',
 				});
 				break;
 
 			case Role.TECHNICIAN: {
-				// Un Técnico ve las tareas que tiene asignadas o reportes sin asignar de su especialidad (con status APPROVED)
+				// A Technician sees the tasks assigned to him or reports without an assignee of his specialty (with status APPROVED)
 				const dbUser = await this.prisma.user.findUnique({
 					where: { id: user.id },
 					select: { specialty: true },
@@ -200,10 +340,14 @@ export class ReportsService {
 
 				let matchingFaultTypes: FaultType[] = [];
 				if (specialty) {
-					if (specialty === TechnicianSpecialty.ELECTRICAL) matchingFaultTypes = [FaultType.ELECTRICAL];
-					else if (specialty === TechnicianSpecialty.PLUMBING) matchingFaultTypes = [FaultType.PLUMBING];
-					else if (specialty === TechnicianSpecialty.HVAC) matchingFaultTypes = [FaultType.AC];
-					else if (specialty === TechnicianSpecialty.COMPUTER) matchingFaultTypes = [FaultType.COMPUTER];
+					if (specialty === TechnicianSpecialty.ELECTRICAL)
+						matchingFaultTypes = [FaultType.ELECTRICAL];
+					else if (specialty === TechnicianSpecialty.PLUMBING)
+						matchingFaultTypes = [FaultType.PLUMBING];
+					else if (specialty === TechnicianSpecialty.HVAC)
+						matchingFaultTypes = [FaultType.AC];
+					else if (specialty === TechnicianSpecialty.COMPUTER)
+						matchingFaultTypes = [FaultType.COMPUTER];
 					else if (specialty === TechnicianSpecialty.GENERAL) {
 						matchingFaultTypes = [
 							FaultType.ELECTRICAL,
@@ -230,8 +374,7 @@ export class ReportsService {
 			}
 
 			case Role.MANAGER:
-				// El Manager tiene control total global. No añadimos restricciones forzadas.
-				// Si el frontend envía un depto específico para filtrar la lista de control, eso ya se maneja arriba.
+				// A Manager has full global control.
 				break;
 		}
 
@@ -280,10 +423,7 @@ export class ReportsService {
 		};
 	}
 
-	async findOne(
-		id: string,
-		user: { id: string; role: Role; departmentId?: string | null },
-	) {
+	async findOne(id: string, user: ActiveUser) {
 		const report = await this.prisma.report.findUnique({
 			where: { id },
 			include: {
@@ -293,7 +433,7 @@ export class ReportsService {
 						name: true,
 						email: true,
 						role: true,
-						avatarId: true,
+						avatar: true,
 					},
 				},
 				department: {
@@ -304,8 +444,7 @@ export class ReportsService {
 						id: true,
 						name: true,
 						email: true,
-						role: true,
-						avatarId: true,
+						avatar: true,
 					},
 				},
 				statusHistory: {
@@ -316,12 +455,30 @@ export class ReportsService {
 								name: true,
 								email: true,
 								role: true,
-								avatarId: true,
+								avatar: true,
 							},
 						},
 					},
 					orderBy: { createdAt: 'asc' },
 				},
+				workLogs:
+					user.role === Role.MANAGER || user.role === Role.TECHNICIAN
+						? {
+								select: {
+									id: true,
+									comment: true,
+									createdAt: true,
+									technician: {
+										select: {
+											id: true,
+											name: true,
+											avatar: true,
+										},
+									},
+								},
+								orderBy: { createdAt: 'desc' },
+							}
+						: undefined,
 			},
 		});
 
@@ -361,10 +518,14 @@ export class ReportsService {
 
 				let matchingFaultTypes: FaultType[] = [];
 				if (specialty) {
-					if (specialty === TechnicianSpecialty.ELECTRICAL) matchingFaultTypes = [FaultType.ELECTRICAL];
-					else if (specialty === TechnicianSpecialty.PLUMBING) matchingFaultTypes = [FaultType.PLUMBING];
-					else if (specialty === TechnicianSpecialty.HVAC) matchingFaultTypes = [FaultType.AC];
-					else if (specialty === TechnicianSpecialty.COMPUTER) matchingFaultTypes = [FaultType.COMPUTER];
+					if (specialty === TechnicianSpecialty.ELECTRICAL)
+						matchingFaultTypes = [FaultType.ELECTRICAL];
+					else if (specialty === TechnicianSpecialty.PLUMBING)
+						matchingFaultTypes = [FaultType.PLUMBING];
+					else if (specialty === TechnicianSpecialty.HVAC)
+						matchingFaultTypes = [FaultType.AC];
+					else if (specialty === TechnicianSpecialty.COMPUTER)
+						matchingFaultTypes = [FaultType.COMPUTER];
 					else if (specialty === TechnicianSpecialty.GENERAL) {
 						matchingFaultTypes = [
 							FaultType.ELECTRICAL,
@@ -385,10 +546,453 @@ export class ReportsService {
 		}
 
 		if (!hasAccess) {
-			throw new ForbiddenException('No tiene permisos para ver este reporte.');
+			throw new ForbiddenException(
+				'No tiene permisos para ver este reporte.',
+			);
 		}
 
 		return report;
+	}
+
+	async approve(id: string, dto: ApproveReportDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.PENDING_APPROVAL) {
+			throw new BadRequestException(
+				'El reporte no está en estado pendiente de aprobación.',
+			);
+		}
+
+		if (user.role !== Role.DEPARTMENT_HEAD && user.role !== Role.MANAGER) {
+			throw new ForbiddenException(
+				'No tienes permisos para aprobar este reporte.',
+			);
+		}
+
+		if (
+			report.departmentId !== user.departmentId &&
+			user.role === Role.DEPARTMENT_HEAD
+		) {
+			throw new ForbiddenException(
+				'No tienes permisos sobre los reportes de otros departamentos.',
+			);
+		}
+
+		// ponytail: Perform update inside transaction to guarantee consistency with ReportStatusHistory.
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.APPROVED },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.APPROVED,
+					comment: dto.comment || 'Reporte aprobado.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async reject(id: string, dto: RejectReportDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (
+			report.status === ReportStatus.PENDING_APPROVAL ||
+			report.status === ReportStatus.APPROVED
+		) {
+			if (
+				user.role !== Role.DEPARTMENT_HEAD &&
+				user.role !== Role.MANAGER
+			) {
+				throw new ForbiddenException(
+					'No tienes permisos para rechazar este reporte.',
+				);
+			}
+			if (
+				report.departmentId !== user.departmentId &&
+				user.role === Role.DEPARTMENT_HEAD
+			) {
+				throw new ForbiddenException(
+					'No tienes permisos sobre los reportes de otros departamentos.',
+				);
+			}
+		} else {
+			throw new BadRequestException(
+				'El reporte no se puede rechazar en su estado actual.',
+			);
+		}
+
+		// ponytail: Perform update inside transaction to guarantee consistency with ReportStatusHistory.
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.REJECTED },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.REJECTED,
+					comment: dto.comment,
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async addWorkLog(
+		reportId: string,
+		dto: CreateWorkLogDto,
+		user: ActiveUser,
+	) {
+		const report = await this.prisma.report.findUnique({
+			where: { id: reportId },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (
+			report.status !== ReportStatus.ASSIGNED &&
+			report.status !== ReportStatus.IN_PROGRESS
+		) {
+			throw new BadRequestException(
+				'El reporte no se puede modificar en su estado actual.',
+			);
+		}
+
+		if (report.assignedToId !== user.id) {
+			throw new ForbiddenException(
+				'No tienes permisos para agregar un registro de trabajo a este reporte.',
+			);
+		}
+
+		await this.prisma.workLog.create({
+			data: {
+				comment: dto.comment,
+				reportId,
+				technicianId: user.id,
+			},
+		});
+
+		if (dto.requiresManagerAttention) {
+			console.log('Notificación enviada a MANAGER');
+		}
+
+		return { success: true };
+	}
+
+	async assign(id: string, dto: AssignReportDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.APPROVED) {
+			throw new BadRequestException(
+				'El reporte debe estar aprobado para poder asignarse.',
+			);
+		}
+
+		const technician = await this.prisma.user.findUnique({
+			where: { id: dto.assignedToId },
+		});
+
+		if (!technician || technician.role !== Role.TECHNICIAN) {
+			throw new BadRequestException(
+				'El usuario asignado debe ser un técnico válido.',
+			);
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: {
+					status: ReportStatus.ASSIGNED,
+					assignedToId: dto.assignedToId,
+				},
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.ASSIGNED,
+					comment: dto.comment || 'Reporte asignado a un técnico.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async reassign(id: string, dto: AssignReportDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (
+			report.status !== ReportStatus.APPROVED &&
+			report.status !== ReportStatus.ASSIGNED &&
+			report.status !== ReportStatus.IN_PROGRESS
+		) {
+			throw new BadRequestException(
+				'El reporte no se puede reasignar en su estado actual.',
+			);
+		}
+
+		const technician = await this.prisma.user.findUnique({
+			where: { id: dto.assignedToId },
+		});
+
+		if (!technician || technician.role !== Role.TECHNICIAN) {
+			throw new BadRequestException(
+				'El usuario asignado debe ser un técnico válido.',
+			);
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: {
+					status: ReportStatus.ASSIGNED,
+					assignedToId: dto.assignedToId,
+				},
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.ASSIGNED,
+					comment:
+						dto.comment || 'Reporte reasignado a otro técnico.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async start(id: string, dto: StatusCommentDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.ASSIGNED) {
+			throw new BadRequestException(
+				'El reporte debe estar en estado ASIGNADO para iniciar el trabajo.',
+			);
+		}
+
+		if (user.role !== Role.MANAGER && report.assignedToId !== user.id) {
+			throw new ForbiddenException(
+				'No tienes permisos para iniciar el trabajo en este reporte.',
+			);
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.IN_PROGRESS },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.IN_PROGRESS,
+					comment: dto.comment || 'Mantenimiento iniciado.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async resolve(id: string, dto: StatusCommentDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.IN_PROGRESS) {
+			throw new BadRequestException(
+				'El reporte debe estar en estado EN PROGRESO para marcarlo como resuelto.',
+			);
+		}
+
+		if (user.role !== Role.MANAGER && report.assignedToId !== user.id) {
+			throw new ForbiddenException(
+				'No tienes permisos para marcar este reporte como resuelto.',
+			);
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.RESOLVED },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.RESOLVED,
+					comment: dto.comment || 'Reporte resuelto por el técnico.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async close(id: string, dto: StatusCommentDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.RESOLVED) {
+			throw new BadRequestException(
+				'El reporte debe estar en estado RESUELTO para poder cerrarse.',
+			);
+		}
+
+		if (user.role !== Role.MANAGER) {
+			throw new ForbiddenException(
+				'No tienes permisos para cerrar este reporte.',
+			);
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.CLOSED },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.CLOSED,
+					comment: dto.comment || 'Reporte verificado y cerrado.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async cancel(id: string, dto: StatusCommentDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (
+			report.status !== ReportStatus.PENDING_APPROVAL &&
+			report.status !== ReportStatus.APPROVED
+		) {
+			throw new BadRequestException(
+				'El reporte no se puede cancelar en su estado actual.',
+			);
+		}
+
+		if (user.role !== Role.MANAGER) {
+			if (report.createdById !== user.id) {
+				throw new ForbiddenException(
+					'No tienes permisos para cancelar este reporte.',
+				);
+			}
+
+			if (report.status !== ReportStatus.PENDING_APPROVAL) {
+				throw new BadRequestException(
+					'El creador solo puede cancelar el reporte si está en estado pendiente de aprobación.',
+				);
+			}
+		}
+
+		return this.prisma.$transaction(async (tx) => {
+			const updatedReport = await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.CANCELLED },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.CANCELLED,
+					comment: dto.comment || 'Reporte cancelado.',
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+
+			return { success: true };
+		});
+	}
+
+	async updatePriority(id: string, dto: UpdatePriorityDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (user.role !== Role.MANAGER) {
+			throw new ForbiddenException(
+				'No tienes permisos para cambiar la prioridad de este reporte.',
+			);
+		}
+
+		const updatedReport = await this.prisma.report.update({
+			where: { id },
+			data: { priority: dto.priority },
+		});
+
+		return updatedReport;
 	}
 
 	update(id: string, updateReportDto: UpdateReportDto) {

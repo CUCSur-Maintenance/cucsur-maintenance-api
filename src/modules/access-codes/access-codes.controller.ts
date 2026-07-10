@@ -7,15 +7,27 @@ import {
 	Param,
 	Delete,
 	Query,
+	UseGuards,
 } from '@nestjs/common';
 import { AccessCodesService } from './access-codes.service';
 import { CreateAccessCodeDto } from './dto/create-access-code.dto';
 import { UpdateAccessCodeDto } from './dto/update-access-code.dto';
-import { PaginationDto } from '@/common/dto/pagination.dto';
+import { AccessCodeFiltersDto } from './dto/access-code-filters.dto';
+import { AuthGuard } from '@/common/guards/auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { Role } from '@prisma/client';
 
 @Controller('access-codes')
 export class AccessCodesController {
 	constructor(private readonly accessCodesService: AccessCodesService) {}
+
+	@Get('stats')
+	@UseGuards(AuthGuard, RolesGuard)
+	@Roles(Role.MANAGER)
+	getStats() {
+		return this.accessCodesService.getStats();
+	}
 
 	@Post('create')
 	create(@Body() dto: CreateAccessCodeDto) {
@@ -23,8 +35,8 @@ export class AccessCodesController {
 	}
 
 	@Get('list')
-	findAll(@Query()paginationDto: PaginationDto) {
-		return this.accessCodesService.findAll();
+	findAll(@Query() filters: AccessCodeFiltersDto) {
+		return this.accessCodesService.findAll(filters);
 	}
 
 	@Get('view/:id')
