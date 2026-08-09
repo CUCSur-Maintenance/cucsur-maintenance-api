@@ -1,12 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-	ReportType,
-	Campus,
-	ImpactLevel,
-	FaultType,
-	ServiceType,
-	Priority,
-} from '@prisma/client';
+import { ReportType, ImpactLevel, Priority } from '@prisma/client';
 import {
 	IsEnum,
 	IsNotEmpty,
@@ -15,7 +8,16 @@ import {
 	IsArray,
 	ValidateIf,
 	IsBoolean,
+	IsIn,
 } from 'class-validator';
+import {
+	Campus,
+	CAMPUSES,
+	FaultType,
+	FAULT_TYPES,
+	ServiceType,
+	SERVICE_TYPES,
+} from '@/common/constants/domain.constants';
 
 export class CreateReportDto {
 	@ApiProperty({ example: 'FAULT', enum: ReportType })
@@ -36,9 +38,9 @@ export class CreateReportDto {
 		enum: Campus,
 		description: 'Sede universitaria del reporte',
 	})
-	@IsEnum(Campus)
+	@IsIn(CAMPUSES)
 	@IsNotEmpty()
-	sede: Campus;
+	sede: string;
 
 	@ApiProperty({
 		example: 'Edificio B, Aula 101',
@@ -92,7 +94,8 @@ export class CreateReportDto {
 	@ApiProperty({
 		example: false,
 		required: false,
-		description: 'Indica si el técnico creador desea auto-asignarse el reporte',
+		description:
+			'Indica si el técnico creador desea auto-asignarse el reporte',
 	})
 	@IsBoolean()
 	@IsOptional()
@@ -105,9 +108,9 @@ export class CreateReportDto {
 		description: 'Obligatorio solo si type es FAULT',
 	})
 	@ValidateIf((o) => o.type === ReportType.FAULT)
-	@IsEnum(FaultType)
+	@IsIn(FAULT_TYPES)
 	@IsNotEmpty({ message: 'faultType es requerido cuando el tipo es FAULT' })
-	faultType?: FaultType;
+	faultType?: string;
 
 	@ApiProperty({
 		example: 'WATER',
@@ -116,9 +119,9 @@ export class CreateReportDto {
 		description: 'Obligatorio solo si type es SERVICE_REQUEST',
 	})
 	@ValidateIf((o) => o.type === ReportType.SERVICE_REQUEST)
-	@IsEnum(ServiceType)
+	@IsIn(SERVICE_TYPES)
 	@IsNotEmpty({
 		message: 'serviceType es requerido cuando el tipo es SERVICE_REQUEST',
 	})
-	serviceType?: ServiceType;
+	serviceType?: string;
 }

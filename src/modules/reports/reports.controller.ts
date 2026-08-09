@@ -51,21 +51,19 @@ export class ReportsController {
 	}
 
 	@Get('faults/stats')
-	@Roles(Role.MANAGER)
 	@ApiOperation({
 		summary: 'Obtener estadísticas de fallas de mantenimiento',
 	})
-	getFaultsStats() {
-		return this.reportsService.getFaultsStats();
+	getFaultsStats(@GetUser() user: ActiveUser) {
+		return this.reportsService.getFaultsStats(user);
 	}
 
 	@Get('services/stats')
-	@Roles(Role.MANAGER)
 	@ApiOperation({
 		summary: 'Obtener estadísticas de solicitudes de servicio',
 	})
-	getServicesStats() {
-		return this.reportsService.getServicesStats();
+	getServicesStats(@GetUser() user: ActiveUser) {
+		return this.reportsService.getServicesStats(user);
 	}
 
 	@Get(':id/view')
@@ -213,6 +211,11 @@ export class ReportsController {
 	}
 
 	@Delete(':id/remove')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary:
+			'Eliminar un reporte en estado CANCELADO o CERRADO (solo MANAGER)',
+	})
 	remove(@Param('id') id: string) {
 		return this.reportsService.remove(id);
 	}

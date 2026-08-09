@@ -1,9 +1,18 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ReportsService } from './reports.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { ReportStatus, Role, Campus, ImpactLevel } from '@prisma/client';
-import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ReportStatus, Role } from '@prisma/client';
+import {
+	NotFoundException,
+	BadRequestException,
+	ForbiddenException,
+} from '@nestjs/common';
 import { ActiveUser } from '@/interface/active-user.interface';
+import { unlink } from 'fs/promises';
+
+jest.mock('fs/promises', () => ({
+	unlink: jest.fn(),
+}));
 
 describe('ReportsService Transitions', () => {
 	let service: ReportsService;
@@ -13,11 +22,22 @@ describe('ReportsService Transitions', () => {
 		report: {
 			findUnique: jest.fn(),
 			update: jest.fn(),
+			delete: jest.fn(),
 		},
 		reportStatusHistory: {
 			create: jest.fn(),
+			deleteMany: jest.fn(),
 		},
-		$transaction: jest.fn((cb) => cb(mockPrisma)),
+		workLog: {
+			deleteMany: jest.fn(),
+		},
+		notification: {
+			deleteMany: jest.fn(),
+		},
+		$transaction: jest.fn((cb: any) => {
+			if (typeof cb === 'function') return cb(mockPrisma);
+			return Promise.resolve(cb);
+		}),
 	};
 
 	beforeEach(async () => {
@@ -42,7 +62,7 @@ describe('ReportsService Transitions', () => {
 		status: ReportStatus.PENDING_APPROVAL,
 		departmentId: 'dept-id-1',
 		createdById: 'user-id-1',
-		sede: Campus.CUCSUR_AUTLAN,
+		sede: 'CUCSUR_AUTLAN',
 		location: 'Aula 101',
 		description: 'Falla',
 	};
@@ -263,6 +283,63 @@ describe('ReportsService Transitions', () => {
 					} as ActiveUser,
 				),
 			).rejects.toThrow(BadRequestException);
+		});
+	});
+
+	describe('remove', () => {
+		it('should throw NotFoundException if report does not exist', async () => {
+			prisma.report.findUnique.mockResolvedValue(null);
+
+			await expect(service.remove('non-existent')).rejects.toThrow(
+				NotFoundException,
+			);
+		});
+
+		it('should throw BadRequestException if status is not CANCELLED or CLOSED', async () => {
+			prisma.report.findUnique.mockResolvedValue({
+				id: 'report-id-1',
+				status: ReportStatus.IN_PROGRESS,
+				evidenceUrls: [],
+			});
+
+			await expect(service.remove('report-id-1')).rejects.toThrow(
+				BadRequestException,
+			);
+		});
+
+		it('should delete related records, the report and its evidence files', async () => {
+			prisma.report.findUnique.mockResolvedValue({
+				id: 'report-id-1',
+				status: ReportStatus.CLOSED,
+				evidenceUrls: [
+					'http://localhost:4000/uploads/files/evidence-1.jpg',
+				],
+			});
+			prisma.reportStatusHistory.deleteMany.mockResolvedValue({});
+			prisma.workLog.deleteMany.mockResolvedValue({});
+			prisma.notification.deleteMany.mockResolvedValue({});
+			prisma.report.delete.mockResolvedValue({});
+			const unlinkMock = unlink as jest.Mock;
+			unlinkMock.mockResolvedValue(undefined);
+
+			const result = await service.remove('report-id-1');
+
+			expect(prisma.reportStatusHistory.deleteMany).toHaveBeenCalledWith({
+				where: { reportId: 'report-id-1' },
+			});
+			expect(prisma.workLog.deleteMany).toHaveBeenCalledWith({
+				where: { reportId: 'report-id-1' },
+			});
+			expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
+				where: { reportId: 'report-id-1' },
+			});
+			expect(prisma.report.delete).toHaveBeenCalledWith({
+				where: { id: 'report-id-1' },
+			});
+			expect(unlinkMock).toHaveBeenCalledWith(
+				expect.stringContaining('evidence-1.jpg'),
+			);
+			expect(result).toEqual({ success: true });
 		});
 	});
 });

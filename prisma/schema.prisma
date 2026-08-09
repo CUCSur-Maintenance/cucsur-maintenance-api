@@ -30,30 +30,6 @@ enum ReportType {
   SERVICE_REQUEST // Solicitud de servicio → directo al encargado
 }
 
-enum FaultType {
-  ELECTRICAL
-  PLUMBING
-  AC
-  COMPUTER
-  FURNITURE
-  OTHER
-}
-
-enum ServiceType {
-  WATER
-  CLEANING
-  SUPPLIES
-  FURNITURE_LOAN
-}
-
-enum TechnicianSpecialty {
-  ELECTRICAL
-  PLUMBING
-  HVAC
-  COMPUTER
-  GENERAL
-}
-
 enum ReportStatus {
   PENDING_APPROVAL
   APPROVED
@@ -79,17 +55,6 @@ enum Priority {
   URGENT
 }
 
-enum Campus {
-  CUCSUR_AUTLAN
-  CUCSUR_ANONAS
-  CUCSUR_EL_GRULLO
-  CUCSUR_POSGRADOS
-  CASA_UNIVERSITARIA_AUTLAN
-  CAMPO_TORTUGUERO
-  LAS_URRACAS
-  CUCSUR_ZONAS_COSTERAS
-}
-
 // ============================================================
 // MODELOS
 // ============================================================
@@ -113,7 +78,7 @@ model User {
   headOfDepartment Department? @relation("DepartmentHead")
 
   // Solo aplica si role == TECHNICIAN
-  specialty TechnicianSpecialty?
+  specialty String?
 
   // Reportes creados por este usuario
   reportsCreated Report[] @relation("ReportCreator")
@@ -140,6 +105,7 @@ model Department {
   requiresApproval Boolean @default(true)
   isPublic         Boolean @default(true)
   enrollmentCode   String? @unique
+  bannerId         String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -158,7 +124,7 @@ model Report {
   id           String     @id @default(cuid())
   type         ReportType
   subcategory  String
-  sede         Campus
+  sede         String
   location     String
   description  String
   evidenceUrls String[]
@@ -167,8 +133,8 @@ model Report {
   priority Priority     @default(NORMAL)
   impact   ImpactLevel  @default(LOW)
 
-  faultType   FaultType?
-  serviceType ServiceType?
+  faultType   String?
+  serviceType String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

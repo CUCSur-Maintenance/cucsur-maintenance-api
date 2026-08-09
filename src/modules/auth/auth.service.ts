@@ -10,7 +10,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { Role, AccessCodeRole, TechnicianSpecialty } from '@prisma/client';
+import { Role, AccessCodeRole } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
@@ -32,12 +32,14 @@ export class AuthService {
 				role: true,
 				isActive: true,
 				avatar: true,
+				specialty: true,
 				department: {
 					select: {
 						id: true,
 						name: true,
 					},
 				},
+				createdAt: true,
 				password: true,
 			},
 		});
@@ -55,7 +57,7 @@ export class AuthService {
 		}
 
 		const isPasswordValid = await bcrypt.compare(
-			dto.password!,
+			dto.password,
 			user.password,
 		);
 		if (!isPasswordValid) {
@@ -118,7 +120,7 @@ export class AuthService {
 				}
 
 				let role: Role;
-				let specialty: TechnicianSpecialty | null = null;
+				let specialty: string | null = null;
 				let departmentId: string | null = null;
 
 				if (accessCode.role === AccessCodeRole.TECHNICIAN) {
@@ -237,15 +239,11 @@ export class AuthService {
 		});
 
 		if (!accessCode) {
-			throw new BadRequestException(
-				'El código de acceso no es válido.',
-			);
+			throw new BadRequestException('El código de acceso no es válido.');
 		}
 
 		if (new Date() > new Date(accessCode.expiresAt)) {
-			throw new BadRequestException(
-				'El código de acceso ha vencido.',
-			);
+			throw new BadRequestException('El código de acceso ha vencido.');
 		}
 
 		if (accessCode.currentUses >= accessCode.maxUses) {

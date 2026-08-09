@@ -1,5 +1,14 @@
-import { Controller, Get, Body, Patch, Param, UseGuards } from '@nestjs/common';
+import {
+	Controller,
+	Get,
+	Body,
+	Patch,
+	Param,
+	UseGuards,
+	Post,
+} from '@nestjs/common';
 import { UsersService } from './users.service';
+import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangeRoleDto } from './dto/chnage-role.dto';
 import { AssignDepartmentDto } from './dto/assign-department.dto';
@@ -38,6 +47,13 @@ export class UsersController {
 		return this.usersService.updateAvatar(user.id, dto);
 	}
 
+	@UseGuards(RolesGuard)
+	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
+	@Post('create')
+	create(@Body() dto: CreateUserDto, @GetUser() requester: ActiveUser) {
+		return this.usersService.create(dto, requester);
+	}
+
 	@Get('list')
 	findAll(@GetUser() user: ActiveUser, @Query() filters: UserFiltersDto) {
 		return this.usersService.findAll(user, filters);
@@ -45,9 +61,9 @@ export class UsersController {
 
 	@Get('stats')
 	@UseGuards(RolesGuard)
-	@Roles(Role.MANAGER)
-	getStats() {
-		return this.usersService.getStats();
+	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
+	getStats(@GetUser() user: ActiveUser) {
+		return this.usersService.getStats(user);
 	}
 
 	@Get('technician/list')
@@ -55,14 +71,14 @@ export class UsersController {
 		return this.usersService.findTechnicians(filters);
 	}
 
-	@Get('view/:id')
+	@Get(':id/view')
 	findOne(@Param('id') id: string, @GetUser() requester: ActiveUser) {
 		return this.usersService.findOne(id, requester);
 	}
 
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
-	@Patch('edit/:id')
+	@Patch(':id/edit')
 	update(
 		@Param('id') id: string,
 		@Body() updateUserDto: UpdateUserDto,
@@ -73,14 +89,14 @@ export class UsersController {
 
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER)
-	@Patch('edit/:id/role')
+	@Patch(':id/edit/role')
 	changeRole(@Param('id') id: string, @Body() dto: ChangeRoleDto) {
-		return this.usersService.changeRole(id, dto.role);
+		return this.usersService.changeRole(id, dto);
 	}
 
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER)
-	@Patch('edit/:id/department')
+	@Patch(':id/edit/department')
 	assignDepartment(
 		@Param('id') id: string,
 		@Body() dto: AssignDepartmentDto,
@@ -90,14 +106,14 @@ export class UsersController {
 
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
-	@Patch('deactivate/:id')
+	@Patch(':id/deactivate')
 	deactivate(@Param('id') id: string, @GetUser() requester: ActiveUser) {
 		return this.usersService.deactivate(id, requester);
 	}
 
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
-	@Patch('activate/:id')
+	@Patch(':id/activate')
 	activate(@Param('id') id: string, @GetUser() requester: ActiveUser) {
 		return this.usersService.activate(id, requester);
 	}

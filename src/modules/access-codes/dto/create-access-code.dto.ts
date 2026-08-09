@@ -1,25 +1,25 @@
 import {
-  IsDateString,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  Min,
+	IsDateString,
+	IsEnum,
+	IsInt,
+	IsOptional,
+	IsString,
+	Min,
 } from 'class-validator';
 import { AccessCodeRole } from '@prisma/client';
 
 export class CreateAccessCodeDto {
-  @IsEnum(AccessCodeRole)
-  role!: AccessCodeRole;
+	@IsEnum(AccessCodeRole)
+	role!: AccessCodeRole;
 
-  @IsDateString()
-  expiresAt!: string;
+	@IsDateString()
+	expiresAt!: string;
 
-  @IsOptional()
-  @IsString()
-  departmentId?: string;
+	@IsOptional()
+	@IsString()
+	departmentId?: string;
 
-  @IsInt()
-  @Min(1)
-  maxUses!: number;
+	@IsInt()
+	@Min(1)
+	maxUses!: number;
 }

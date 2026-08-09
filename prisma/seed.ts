@@ -1,13 +1,9 @@
 import {
 	PrismaClient,
 	Role,
-	Campus,
 	ReportType,
-	FaultType,
-	ServiceType,
 	ImpactLevel,
 	Priority,
-	TechnicianSpecialty,
 	Department,
 	User,
 	AccessCodeRole,
@@ -85,13 +81,13 @@ async function main() {
 			email: 'tech.electrico@cucsur.udg.mx',
 			name: 'Juan Eléctrico',
 			role: Role.TECHNICIAN,
-			specialty: TechnicianSpecialty.ELECTRICAL,
+			specialty: 'ELECTRICAL',
 		},
 		{
 			email: 'tech.computo@cucsur.udg.mx',
 			name: 'Maria Cómputo',
 			role: Role.TECHNICIAN,
-			specialty: TechnicianSpecialty.COMPUTER,
+			specialty: 'COMPUTER',
 		},
 		{
 			email: 'head.cag@cucsur.udg.mx',
@@ -121,7 +117,7 @@ async function main() {
 			email: 'tech.plomero@cucsur.udg.mx',
 			name: 'Pedro Plomería',
 			role: Role.TECHNICIAN,
-			specialty: TechnicianSpecialty.PLUMBING,
+			specialty: 'PLUMBING',
 		},
 	];
 
@@ -202,10 +198,10 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Falla de red',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Edificio B, Aula 4',
 			description: 'No hay conexión a internet por cable ni wifi.',
-			faultType: FaultType.COMPUTER,
+			faultType: 'COMPUTER',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.HIGH,
 			createdById: member.id,
@@ -215,11 +211,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Corto circuito en canaleta',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Edificio A, Laboratorio 1',
 			description:
 				'Hay chispas visibles en la canaleta eléctrica al encender los equipos.',
-			faultType: FaultType.ELECTRICAL,
+			faultType: 'ELECTRICAL',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.URGENT,
 			createdById: headIntel.id,
@@ -229,11 +225,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Proyector sin imagen',
-			sede: Campus.CUCSUR_POSGRADOS,
+			sede: 'CUCSUR_POSGRADOS',
 			location: 'Edificio C, Aula 202',
 			description:
 				'El proyector enciende pero no proyecta imagen; el cable HDMI fue revisado.',
-			faultType: FaultType.COMPUTER,
+			faultType: 'COMPUTER',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: member.id,
@@ -244,11 +240,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Préstamo de sillas',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Sala de usos múltiples',
 			description:
 				'Se requieren 30 sillas adicionales para evento académico del viernes.',
-			serviceType: ServiceType.FURNITURE_LOAN,
+			serviceType: 'FURNITURE_LOAN',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.HIGH,
 			createdById: headIntel.id,
@@ -259,11 +255,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Mueble roto',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Sala de idiomas, cubículo 3',
 			description:
 				'El escritorio del cubículo 3 tiene una pata fracturada y es peligroso.',
-			faultType: FaultType.FURNITURE,
+			faultType: 'FURNITURE',
 			impact: ImpactLevel.LOW,
 			priority: Priority.NORMAL,
 			createdById: memberCag.id,
@@ -273,11 +269,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Materiales de oficina',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Coordinación CAG',
 			description:
 				'Se solicitan resmas de papel, cartuchos de tinta y folders para el semestre.',
-			serviceType: ServiceType.SUPPLIES,
+			serviceType: 'SUPPLIES',
 			impact: ImpactLevel.LOW,
 			priority: Priority.NORMAL,
 			createdById: headCag.id,
@@ -287,11 +283,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Aire acondicionado inoperante',
-			sede: Campus.CUCSUR_ANONAS,
+			sede: 'CUCSUR_ANONAS',
 			location: 'Aula de autoacceso',
 			description:
 				'El AC dejó de enfriar; el ventilador gira pero no enfría.',
-			faultType: FaultType.AC,
+			faultType: 'AC',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.HIGH,
 			createdById: memberCag.id,
@@ -302,11 +298,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Fuga menor de agua',
-			sede: Campus.CUCSUR_ANONAS,
+			sede: 'CUCSUR_ANONAS',
 			location: 'Baño planta baja, CAG',
 			description:
 				'La llave del lavabo gotea continuamente; se desperdicia agua.',
-			faultType: FaultType.PLUMBING,
+			faultType: 'PLUMBING',
 			impact: ImpactLevel.LOW,
 			priority: Priority.LOW,
 			createdById: headCag.id,
@@ -317,11 +313,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Servicio de limpieza',
-			sede: Campus.CUCSUR_ANONAS,
+			sede: 'CUCSUR_ANONAS',
 			location: 'Aulas CAG piso 1',
 			description:
 				'Se requiere limpieza profunda antes del inicio del nuevo semestre.',
-			serviceType: ServiceType.CLEANING,
+			serviceType: 'CLEANING',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: headCag.id,
@@ -332,11 +328,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Extractor de gases averiado',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Laboratorio de Química Orgánica',
 			description:
 				'El extractor de gases no enciende; hay riesgo de inhalación de vapores.',
-			faultType: FaultType.OTHER,
+			faultType: 'OTHER',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.URGENT,
 			createdById: memberQuimica.id,
@@ -346,11 +342,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Toma eléctrica sin corriente',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Laboratorio de Análisis, mesa 5',
 			description:
 				'Cuatro contactos de la mesa 5 no tienen corriente; impide uso de equipos.',
-			faultType: FaultType.ELECTRICAL,
+			faultType: 'ELECTRICAL',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.HIGH,
 			createdById: headQuimica.id,
@@ -361,11 +357,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Tubería con fuga',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Cuarto de reactivos',
 			description:
 				'La tubería de agua destilada tiene una fuga visible que moja el piso.',
-			faultType: FaultType.PLUMBING,
+			faultType: 'PLUMBING',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.HIGH,
 			createdById: memberQuimica.id,
@@ -376,11 +372,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Agua potable',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Área administrativa Química',
 			description:
 				'Se agotaron los garrafones; personal sin agua potable.',
-			serviceType: ServiceType.WATER,
+			serviceType: 'WATER',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: headQuimica.id,
@@ -391,11 +387,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Aire acondicionado ruidoso',
-			sede: Campus.CUCSUR_POSGRADOS,
+			sede: 'CUCSUR_POSGRADOS',
 			location: 'Edificio Posgrados, Auditorio',
 			description:
 				'El aire acondicionado hace un ruido metálico muy fuerte.',
-			faultType: FaultType.AC,
+			faultType: 'AC',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: headMecatronica.id,
@@ -405,11 +401,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Ventana rota',
-			sede: Campus.CUCSUR_EL_GRULLO,
+			sede: 'CUCSUR_EL_GRULLO',
 			location: 'Taller de Mecatrónica, pared norte',
 			description:
 				'El vidrio de la ventana está quebrado; representa un riesgo de cortes.',
-			faultType: FaultType.OTHER,
+			faultType: 'OTHER',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: headMecatronica.id,
@@ -420,11 +416,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Falla en tablero eléctrico',
-			sede: Campus.CUCSUR_EL_GRULLO,
+			sede: 'CUCSUR_EL_GRULLO',
 			location: 'Taller CNC, zona de máquinas',
 			description:
 				'El tablero eléctrico del taller CNC disparó el interruptor principal; máquinas inoperantes.',
-			faultType: FaultType.ELECTRICAL,
+			faultType: 'ELECTRICAL',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.URGENT,
 			createdById: headMecatronica.id,
@@ -435,11 +431,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Limpieza de taller',
-			sede: Campus.CUCSUR_EL_GRULLO,
+			sede: 'CUCSUR_EL_GRULLO',
 			location: 'Taller de Mecatrónica',
 			description:
 				'Se requiere limpieza de virutas y aceite acumulado en el piso del taller.',
-			serviceType: ServiceType.CLEANING,
+			serviceType: 'CLEANING',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: headMecatronica.id,
@@ -450,10 +446,10 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Agua potable',
-			sede: Campus.CUCSUR_AUTLAN,
+			sede: 'CUCSUR_AUTLAN',
 			location: 'Oficina de Dirección',
 			description: 'Se terminaron los garrafones de agua.',
-			serviceType: ServiceType.WATER,
+			serviceType: 'WATER',
 			impact: ImpactLevel.LOW,
 			priority: Priority.NORMAL,
 			createdById: manager.id,
@@ -463,11 +459,11 @@ async function main() {
 		{
 			type: ReportType.SERVICE_REQUEST,
 			subcategory: 'Materiales para evento',
-			sede: Campus.CUCSUR_ANONAS,
+			sede: 'CUCSUR_ANONAS',
 			location: 'Auditorio central',
 			description:
 				'Se solicitan mesas, sillas y extensiones para el evento de titulación.',
-			serviceType: ServiceType.FURNITURE_LOAN,
+			serviceType: 'FURNITURE_LOAN',
 			impact: ImpactLevel.HIGH,
 			priority: Priority.HIGH,
 			createdById: manager.id,
@@ -476,11 +472,11 @@ async function main() {
 		{
 			type: ReportType.FAULT,
 			subcategory: 'Luminaria apagada',
-			sede: Campus.CUCSUR_POSGRADOS,
+			sede: 'CUCSUR_POSGRADOS',
 			location: 'Estacionamiento, zona sur',
 			description:
 				'Cinco luminarias del estacionamiento sur llevan una semana apagadas.',
-			faultType: FaultType.ELECTRICAL,
+			faultType: 'ELECTRICAL',
 			impact: ImpactLevel.MEDIUM,
 			priority: Priority.NORMAL,
 			createdById: manager.id,

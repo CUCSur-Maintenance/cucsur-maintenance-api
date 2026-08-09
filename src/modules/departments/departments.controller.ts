@@ -44,7 +44,7 @@ export class DepartmentsController {
 		return this.departmentsService.getStats();
 	}
 
-	@Get('view/:id')
+	@Get(':id/view')
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
 	findOne(@Param('id') id: string, @GetUser() requester: ActiveUser) {
 		return this.departmentsService.findOne(id, requester);
@@ -56,14 +56,18 @@ export class DepartmentsController {
 		return this.departmentsService.findPublicDepartments();
 	}
 
-	@Patch('edit/:id')
+	@Patch(':id/edit')
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
 	update(
 		@Param('id') id: string,
 		@Body() updateDepartmentDto: UpdateDepartmentDto,
 		@GetUser() requester: ActiveUser,
 	) {
-		return this.departmentsService.update(id, updateDepartmentDto, requester);
+		return this.departmentsService.update(
+			id,
+			updateDepartmentDto,
+			requester,
+		);
 	}
 
 	@Delete('delete/:id')

@@ -1,5 +1,12 @@
-import { IsEmail, IsString, IsNotEmpty, IsOptional, IsEnum, MinLength } from 'class-validator';
-import { TechnicianSpecialty } from '@prisma/client';
+import {
+	IsEmail,
+	IsString,
+	IsNotEmpty,
+	IsOptional,
+	MinLength,
+	IsIn,
+} from 'class-validator';
+import { TECHNICIAN_SPECIALTIES } from '@/common/constants/domain.constants';
 
 export class RegisterDto {
 	@IsString()
@@ -12,7 +19,9 @@ export class RegisterDto {
 
 	@IsString()
 	@IsNotEmpty({ message: 'La contraseña es obligatoria.' })
-	@MinLength(6, { message: 'La contraseña debe tener al menos 6 caracteres.' })
+	@MinLength(6, {
+		message: 'La contraseña debe tener al menos 6 caracteres.',
+	})
 	password!: string;
 
 	@IsString()
@@ -27,7 +36,7 @@ export class RegisterDto {
 	@IsOptional()
 	accessCode?: string;
 
-	@IsEnum(TechnicianSpecialty, { message: 'La especialidad no es válida.' })
+	@IsIn(TECHNICIAN_SPECIALTIES, { message: 'La especialidad no es válida.' })
 	@IsOptional()
-	specialty?: TechnicianSpecialty;
+	specialty?: string;
 }

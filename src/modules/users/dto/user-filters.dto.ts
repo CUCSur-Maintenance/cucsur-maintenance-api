@@ -1,7 +1,8 @@
 import { PaginationDto } from '@/common/dto/pagination.dto';
-import { IsOptional, IsString, IsEnum, IsBoolean } from 'class-validator';
-import { Role, TechnicianSpecialty } from '@prisma/client';
+import { IsOptional, IsString, IsEnum, IsBoolean, IsIn } from 'class-validator';
+import { Role } from '@prisma/client';
 import { Transform } from 'class-transformer';
+import { TECHNICIAN_SPECIALTIES } from '@/common/constants/domain.constants';
 
 export class UserFiltersDto extends PaginationDto {
 	@IsOptional()
@@ -32,6 +33,8 @@ export class UserFiltersDto extends PaginationDto {
 	isActive?: boolean;
 
 	@IsOptional()
-	@IsEnum(TechnicianSpecialty, { message: 'La especialidad debe ser un valor válido.' })
-	specialty?: TechnicianSpecialty;
+	@IsIn(TECHNICIAN_SPECIALTIES, {
+		message: 'La especialidad debe ser un valor válido.',
+	})
+	specialty?: string;
 }

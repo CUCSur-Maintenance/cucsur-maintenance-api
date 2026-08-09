@@ -5,12 +5,23 @@ import {
 	ReportStatus,
 	Priority,
 	ImpactLevel,
-	FaultType,
-	ServiceType,
-	Campus,
 } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsEnum, IsDateString } from 'class-validator';
+import {
+	IsOptional,
+	IsString,
+	IsEnum,
+	IsDateString,
+	IsIn,
+} from 'class-validator';
+import {
+	Campus,
+	CAMPUSES,
+	FaultType,
+	FAULT_TYPES,
+	ServiceType,
+	SERVICE_TYPES,
+} from '@/common/constants/domain.constants';
 
 export class ReportFiltersDto extends PaginationDto {
 	@ApiPropertyOptional({
@@ -47,20 +58,26 @@ export class ReportFiltersDto extends PaginationDto {
 	@IsEnum(ImpactLevel)
 	impact?: ImpactLevel;
 
-	@ApiPropertyOptional({ enum: FaultType })
+	@ApiPropertyOptional({
+		enum: FaultType,
+		description: 'Filtrar por tipo de falla',
+	})
 	@IsOptional()
-	@IsEnum(FaultType)
-	faultType?: FaultType;
+	@IsIn(FAULT_TYPES)
+	faultType?: string;
 
-	@ApiPropertyOptional({ enum: ServiceType })
+	@ApiPropertyOptional({
+		enum: ServiceType,
+		description: 'Filtrar por tipo de servicio',
+	})
 	@IsOptional()
-	@IsEnum(ServiceType)
-	serviceType?: ServiceType;
+	@IsIn(SERVICE_TYPES)
+	serviceType?: string;
 
-	@ApiPropertyOptional({ enum: Campus })
+	@ApiPropertyOptional({ enum: Campus, description: 'Filtrar por sede' })
 	@IsOptional()
-	@IsEnum(Campus)
-	sede?: Campus;
+	@IsIn(CAMPUSES)
+	sede?: string;
 
 	@ApiPropertyOptional({ description: 'Filtrar por ID del departamento' })
 	@IsOptional()
@@ -77,13 +94,23 @@ export class ReportFiltersDto extends PaginationDto {
 	@IsString()
 	createdById?: string;
 
-	@ApiPropertyOptional({ description: 'Fecha de inicio del rango de búsqueda (ISO-8601)' })
+	@ApiPropertyOptional({
+		description: 'Fecha de inicio del rango de búsqueda (ISO-8601)',
+	})
 	@IsOptional()
-	@IsDateString({}, { message: 'startDate debe ser una cadena de fecha válida.' })
+	@IsDateString(
+		{},
+		{ message: 'startDate debe ser una cadena de fecha válida.' },
+	)
 	startDate?: string;
 
-	@ApiPropertyOptional({ description: 'Fecha de fin del rango de búsqueda (ISO-8601)' })
+	@ApiPropertyOptional({
+		description: 'Fecha de fin del rango de búsqueda (ISO-8601)',
+	})
 	@IsOptional()
-	@IsDateString({}, { message: 'endDate debe ser una cadena de fecha válida.' })
+	@IsDateString(
+		{},
+		{ message: 'endDate debe ser una cadena de fecha válida.' },
+	)
 	endDate?: string;
 }

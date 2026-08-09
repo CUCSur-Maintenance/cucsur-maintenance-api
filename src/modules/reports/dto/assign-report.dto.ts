@@ -17,6 +17,8 @@ export class AssignReportDto {
 	})
 	@IsString()
 	@IsOptional()
-	@Length(5, 500, { message: 'El comentario debe tener entre 5 y 500 caracteres.' })
+	@Length(5, 500, {
+		message: 'El comentario debe tener entre 5 y 500 caracteres.',
+	})
 	comment?: string;
 }

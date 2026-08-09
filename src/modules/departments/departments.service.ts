@@ -9,21 +9,22 @@ import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Role, Prisma } from '@prisma/client';
-import { PaginationDto } from '@/common/dto/pagination.dto';
 import { DepartmentFiltersDto } from './dto/department-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
+import { ApiDepartment } from './entities/department.entity';
 
 @Injectable()
 export class DepartmentsService {
 	constructor(private prisma: PrismaService) {}
 
 	async getStats() {
-		const [total, publicCount, privateCount, withoutHead] = await Promise.all([
-			this.prisma.department.count(),
-			this.prisma.department.count({ where: { isPublic: true } }),
-			this.prisma.department.count({ where: { isPublic: false } }),
-			this.prisma.department.count({ where: { headUserId: null } }),
-		]);
+		const [total, publicCount, privateCount, withoutHead] =
+			await Promise.all([
+				this.prisma.department.count(),
+				this.prisma.department.count({ where: { isPublic: true } }),
+				this.prisma.department.count({ where: { isPublic: false } }),
+				this.prisma.department.count({ where: { headUserId: null } }),
+			]);
 
 		return {
 			total,
@@ -153,7 +154,7 @@ export class DepartmentsService {
 		});
 	}
 
-	async findOne(id: string, requester?: ActiveUser) {
+	async findOne(id: string, requester?: ActiveUser): Promise<ApiDepartment> {
 		if (requester) {
 			if (requester.role === Role.MANAGER) {
 				// Manager can view any department
@@ -175,7 +176,13 @@ export class DepartmentsService {
 			where: { id },
 			include: {
 				head: {
-					select: { id: true, name: true, email: true, role: true },
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						role: true,
+						avatar: true,
+					},
 				},
 				_count: {
 					select: { members: true, reports: true },
@@ -185,7 +192,26 @@ export class DepartmentsService {
 
 		if (!department)
 			throw new NotFoundException('Departamento no encontrado');
-		return department;
+
+		return {
+			id: department.id,
+			name: department.name,
+			isPublic: department.isPublic,
+			enrollmentCode: department.enrollmentCode,
+			bannerId: department.bannerId,
+			createdAt: department.createdAt.toISOString(),
+			requiresApproval: department.requiresApproval,
+			head: department.head
+				? {
+						id: department.head.id,
+						name: department.head.name,
+						email: department.head.email,
+						role: department.head.role,
+						avatar: department.head.avatar,
+					}
+				: null,
+			_count: department._count,
+		};
 	}
 
 	async update(id: string, dto: UpdateDepartmentDto, requester?: ActiveUser) {
@@ -212,7 +238,6 @@ export class DepartmentsService {
 		if (!existing)
 			throw new NotFoundException('Departamento no encontrado');
 
-		// Validar consistencia de código si se cambia a restringido
 		const isPublic = dto.isPublic ?? existing.isPublic;
 		const enrollmentCode = dto.enrollmentCode ?? existing.enrollmentCode;
 
@@ -267,11 +292,12 @@ export class DepartmentsService {
 					});
 				}
 
-				return await tx.department.update({
+				await tx.department.update({
 					where: { id },
 					data: dto,
-					include: { head: true },
 				});
+
+				return { success: true };
 			});
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError) {

@@ -4,22 +4,128 @@ import {
 	NotFoundException,
 	ConflictException,
 	ForbiddenException,
+	BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
-import { Prisma, Role } from '@prisma/client';
-import {} from '@nestjs/common';
+import { Prisma, Role, ReportStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { ChangeRoleDto } from './dto/chnage-role.dto';
 import { UserFiltersDto } from './dto/user-filters.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UpdateAvatarDto } from './dto/update-avatar-dto';
 import { TechnicianFiltersDto } from './dto/technician-filters.dto';
+import { CreateUserDto } from './dto/create-user.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
+import { randomBytes } from 'crypto';
 
 @Injectable()
 export class UsersService {
 	constructor(private prisma: PrismaService) {}
 
-	async getStats() {
+	async create(dto: CreateUserDto, requester: ActiveUser) {
+		if (requester.role === Role.DEPARTMENT_HEAD) {
+			if (!requester.departmentId) {
+				throw new ForbiddenException(
+					'No tiene un departamento asignado para crear usuarios.',
+				);
+			}
+			if (
+				!dto.departmentId ||
+				dto.departmentId !== requester.departmentId
+			) {
+				throw new ForbiddenException(
+					'Solo puede crear usuarios dentro de su propio departamento.',
+				);
+			}
+		}
+
+		if (dto.role === Role.TECHNICIAN && !dto.specialty?.trim()) {
+			throw new BadRequestException(
+				'La especialidad es obligatoria al crear un TÉCNICO',
+			);
+		}
+
+		if (dto.role === Role.DEPARTMENT_HEAD && !dto.departmentId) {
+			throw new BadRequestException(
+				'El departamento es obligatorio al crear un Jefe de Departamento',
+			);
+		}
+
+		if (dto.departmentId) {
+			const department = await this.prisma.department.findUnique({
+				where: { id: dto.departmentId },
+			});
+			if (!department) {
+				throw new NotFoundException(
+					'El departamento especificado no existe',
+				);
+			}
+		}
+
+		const generatedPassword = randomBytes(12).toString('base64url');
+		const hashedPassword = await bcrypt.hash(generatedPassword, 10);
+
+		try {
+			return await this.prisma.$transaction(async (tx) => {
+				const user = await tx.user.create({
+					data: {
+						name: dto.name,
+						email: dto.email,
+						password: hashedPassword,
+						role: dto.role,
+						departmentId: dto.departmentId ?? null,
+						specialty:
+							dto.role === Role.TECHNICIAN
+								? (dto.specialty ?? null)
+								: null,
+					},
+					select: {
+						id: true,
+					},
+				});
+
+				if (dto.role === Role.DEPARTMENT_HEAD && dto.departmentId) {
+					const targetDept = await tx.department.findUnique({
+						where: { id: dto.departmentId },
+					});
+
+					if (
+						targetDept?.headUserId &&
+						targetDept.headUserId !== user.id
+					) {
+						await tx.user.update({
+							where: { id: targetDept.headUserId },
+							data: { role: Role.MEMBER },
+						});
+					}
+
+					await tx.department.update({
+						where: { id: dto.departmentId },
+						data: { headUserId: user.id },
+					});
+				}
+
+				return { success: true, id: user.id };
+			});
+		} catch (error) {
+			if (
+				error instanceof Prisma.PrismaClientKnownRequestError &&
+				error.code === 'P2002'
+			) {
+				throw new ConflictException(
+					'El correo ya está en uso por otro usuario',
+				);
+			}
+			throw error;
+		}
+	}
+
+	async getStats(user: ActiveUser) {
+		const where =
+			user.role === Role.DEPARTMENT_HEAD
+				? { departmentId: user.departmentId ?? undefined }
+				: {};
+
 		const [
 			total,
 			departmentHeads,
@@ -28,12 +134,16 @@ export class UsersService {
 			actives,
 			inactives,
 		] = await Promise.all([
-			this.prisma.user.count(),
-			this.prisma.user.count({ where: { role: Role.DEPARTMENT_HEAD } }),
-			this.prisma.user.count({ where: { role: Role.TECHNICIAN } }),
-			this.prisma.user.count({ where: { role: Role.MEMBER } }),
-			this.prisma.user.count({ where: { isActive: true } }),
-			this.prisma.user.count({ where: { isActive: false } }),
+			this.prisma.user.count({ where }),
+			this.prisma.user.count({
+				where: { ...where, role: Role.DEPARTMENT_HEAD },
+			}),
+			this.prisma.user.count({
+				where: { ...where, role: Role.TECHNICIAN },
+			}),
+			this.prisma.user.count({ where: { ...where, role: Role.MEMBER } }),
+			this.prisma.user.count({ where: { ...where, isActive: true } }),
+			this.prisma.user.count({ where: { ...where, isActive: false } }),
 		]);
 
 		return {
@@ -183,7 +293,15 @@ export class UsersService {
 					id: true,
 					name: true,
 					email: true,
+					role: true,
+					isActive: true,
 					avatar: true,
+					departmentId: true,
+					specialty: true,
+					department: {
+						select: { id: true, name: true },
+					},
+					createdAt: true,
 				},
 			});
 		} catch (error) {
@@ -209,7 +327,15 @@ export class UsersService {
 				id: true,
 				name: true,
 				email: true,
+				role: true,
+				isActive: true,
 				avatar: true,
+				departmentId: true,
+				specialty: true,
+				department: {
+					select: { id: true, name: true },
+				},
+				createdAt: true,
 			},
 		});
 	}
@@ -246,17 +372,11 @@ export class UsersService {
 		}
 
 		try {
-			return await this.prisma.user.update({
+			await this.prisma.user.update({
 				where: { id },
 				data: updateData,
-				select: {
-					id: true,
-					name: true,
-					email: true,
-					role: true,
-					isActive: true,
-				},
 			});
+			return { success: true };
 		} catch (error: any) {
 			if (error.code === 'P2002') {
 				throw new ConflictException(
@@ -267,33 +387,182 @@ export class UsersService {
 		}
 	}
 
-	async changeRole(id: string, role: Role) {
-		await this.ensureUserExists(id);
-
-		return await this.prisma.user.update({
+	async changeRole(id: string, dto: ChangeRoleDto) {
+		const user = await this.prisma.user.findUnique({
 			where: { id },
-			data: { role },
-			select: { id: true, name: true, role: true },
+			include: { headOfDepartment: true },
+		});
+
+		if (!user) {
+			throw new NotFoundException('El usuario especificado no existe');
+		}
+
+		const newRole = dto.role;
+		const oldRole = user.role;
+
+		if (newRole === Role.TECHNICIAN) {
+			if (!dto.specialty || dto.specialty.trim() === '') {
+				throw new BadRequestException(
+					'La especialidad es obligatoria al cambiar al rol de TÉCNICO',
+				);
+			}
+		}
+
+		if (newRole === Role.DEPARTMENT_HEAD) {
+			if (!user.departmentId) {
+				throw new BadRequestException(
+					'El usuario debe pertenecer a un departamento para ser Jefe de Departamento',
+				);
+			}
+		}
+
+		return await this.prisma.$transaction(async (tx) => {
+			// 1. Handle leaving previous role
+			if (
+				oldRole === Role.DEPARTMENT_HEAD &&
+				newRole !== Role.DEPARTMENT_HEAD
+			) {
+				if (user.headOfDepartment) {
+					await tx.department.update({
+						where: { id: user.headOfDepartment.id },
+						data: { headUserId: null },
+					});
+				}
+			}
+
+			if (oldRole === Role.TECHNICIAN && newRole !== Role.TECHNICIAN) {
+				// Clear specialty & unassign active reports
+				const activeReports = await tx.report.findMany({
+					where: {
+						assignedToId: id,
+						status: {
+							in: [
+								ReportStatus.ASSIGNED,
+								ReportStatus.IN_PROGRESS,
+							],
+						},
+					},
+					select: { id: true },
+				});
+
+				if (activeReports.length > 0) {
+					await tx.report.updateMany({
+						where: { id: { in: activeReports.map((r) => r.id) } },
+						data: {
+							assignedToId: null,
+							status: ReportStatus.APPROVED,
+						},
+					});
+				}
+
+				await tx.report.updateMany({
+					where: { assignedToId: id },
+					data: { assignedToId: null },
+				});
+			}
+
+			// 2. Handle entering new role
+			if (newRole === Role.DEPARTMENT_HEAD && user.departmentId) {
+				const currentDept = await tx.department.findUnique({
+					where: { id: user.departmentId },
+				});
+
+				if (currentDept?.headUserId && currentDept.headUserId !== id) {
+					// Downgrade old department head to MEMBER
+					await tx.user.update({
+						where: { id: currentDept.headUserId },
+						data: { role: Role.MEMBER },
+					});
+				}
+
+				await tx.department.update({
+					where: { id: user.departmentId },
+					data: { headUserId: id },
+				});
+			}
+
+			const updatedSpecialty =
+				newRole === Role.TECHNICIAN ? dto.specialty?.trim() : null;
+
+			// 3. Update user role and specialty
+			return await tx.user.update({
+				where: { id },
+				data: {
+					role: newRole,
+					specialty: updatedSpecialty,
+				},
+				select: {
+					id: true,
+					name: true,
+					email: true,
+					role: true,
+					departmentId: true,
+					specialty: true,
+				},
+			});
 		});
 	}
 
 	async assignDepartment(id: string, departmentId: string | null) {
-		await this.ensureUserExists(id);
+		const user = await this.prisma.user.findUnique({
+			where: { id },
+			include: { headOfDepartment: true },
+		});
+
+		if (!user) {
+			throw new NotFoundException('El usuario especificado no existe');
+		}
 
 		if (departmentId) {
 			const deptExists = await this.prisma.department.findUnique({
 				where: { id: departmentId },
 			});
-			if (!deptExists)
+			if (!deptExists) {
 				throw new NotFoundException(
 					'El departamento especificado no existe',
 				);
+			}
 		}
 
-		return await this.prisma.user.update({
-			where: { id },
-			data: { departmentId },
-			include: { department: true },
+		return await this.prisma.$transaction(async (tx) => {
+			if (user.role === Role.DEPARTMENT_HEAD) {
+				if (
+					user.headOfDepartment &&
+					user.headOfDepartment.id !== departmentId
+				) {
+					await tx.department.update({
+						where: { id: user.headOfDepartment.id },
+						data: { headUserId: null },
+					});
+				}
+
+				if (departmentId) {
+					const targetDept = await tx.department.findUnique({
+						where: { id: departmentId },
+					});
+
+					if (
+						targetDept?.headUserId &&
+						targetDept.headUserId !== id
+					) {
+						await tx.user.update({
+							where: { id: targetDept.headUserId },
+							data: { role: Role.MEMBER },
+						});
+					}
+
+					await tx.department.update({
+						where: { id: departmentId },
+						data: { headUserId: id },
+					});
+				}
+			}
+
+			return await tx.user.update({
+				where: { id },
+				data: { departmentId },
+				include: { department: true },
+			});
 		});
 	}
 

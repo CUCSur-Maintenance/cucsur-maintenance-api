@@ -1,6 +1,6 @@
-import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { TechnicianSpecialty } from '@prisma/client';
+import { TECHNICIAN_SPECIALTIES } from '@/common/constants/domain.constants';
 
 export class TechnicianFiltersDto {
 	@IsOptional()
@@ -16,8 +16,8 @@ export class TechnicianFiltersDto {
 	limit?: number = 10;
 
 	@IsOptional()
-	@IsEnum(TechnicianSpecialty)
-	specialty?: TechnicianSpecialty;
+	@IsIn(TECHNICIAN_SPECIALTIES)
+	specialty?: string;
 
 	@IsOptional()
 	@IsString()

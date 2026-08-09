@@ -31,7 +31,7 @@ export class AccessCodesController {
 
 	@Post('create')
 	create(@Body() dto: CreateAccessCodeDto) {
-		  return this.accessCodesService.create(dto);
+		return this.accessCodesService.create(dto);
 	}
 
 	@Get('list')

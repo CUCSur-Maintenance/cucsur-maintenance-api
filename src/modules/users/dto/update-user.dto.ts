@@ -1,15 +1,12 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateUserDto } from './create-user.dto';
 import {
 	IsBoolean,
 	IsEmail,
-	IsEnum,
 	IsOptional,
 	IsString,
 	MinLength,
 } from 'class-validator';
 
-export class UpdateUserDto extends PartialType(CreateUserDto) {
+export class UpdateUserDto {
 	@IsOptional()
 	@IsString({ message: 'El nombre debe ser una cadena de texto' })
 	name?: string;

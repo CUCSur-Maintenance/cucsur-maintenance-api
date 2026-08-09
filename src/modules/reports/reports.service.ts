@@ -16,14 +16,18 @@ import {
 	Role,
 	Priority,
 	ImpactLevel,
+} from '@prisma/client';
+import {
 	FaultType,
 	TechnicianSpecialty,
-} from '@prisma/client';
+} from '@/common/constants/domain.constants';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
 import { AssignReportDto } from './dto/assign-report.dto';
 import { StatusCommentDto } from './dto/status-comment.dto';
+import * as path from 'path';
+import { unlink } from 'fs/promises';
 
 @Injectable()
 export class ReportsService {
@@ -121,19 +125,174 @@ export class ReportsService {
 				},
 			});
 
-			return report;
+			return { success: true, id: report.id };
 		});
 	}
 
-	async getFaultsStats() {
-		return this.getReportStats(ReportType.FAULT);
+	async getFaultsStats(user: ActiveUser) {
+		return this.getReportStats(ReportType.FAULT, user);
 	}
 
-	async getServicesStats() {
-		return this.getReportStats(ReportType.SERVICE_REQUEST);
+	async getServicesStats(user: ActiveUser) {
+		return this.getReportStats(ReportType.SERVICE_REQUEST, user);
 	}
 
-	private async getReportStats(type: ReportType) {
+	private async getReportStats(type: ReportType, user: ActiveUser) {
+		if (user.role === Role.MEMBER) {
+			const scopeWhere = { type, createdById: user.id };
+			const [total, inProgress, pending, resolved] = await Promise.all([
+				this.prisma.report.count({ where: scopeWhere }),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: {
+							in: [
+								ReportStatus.ASSIGNED,
+								ReportStatus.IN_PROGRESS,
+							],
+						},
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: ReportStatus.PENDING_APPROVAL,
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: ReportStatus.RESOLVED,
+					},
+				}),
+			]);
+			return { total, inProgress, pending, resolved };
+		}
+
+		if (user.role === Role.DEPARTMENT_HEAD) {
+			const scopeWhere = {
+				type,
+				departmentId: user.departmentId || 'non-existent-id',
+			};
+			const [total, inProgress, pending, resolved] = await Promise.all([
+				this.prisma.report.count({ where: scopeWhere }),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: {
+							in: [
+								ReportStatus.ASSIGNED,
+								ReportStatus.IN_PROGRESS,
+							],
+						},
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: ReportStatus.PENDING_APPROVAL,
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						...scopeWhere,
+						status: ReportStatus.RESOLVED,
+					},
+				}),
+			]);
+			return { total, inProgress, pending, resolved };
+		}
+
+		if (user.role === Role.TECHNICIAN) {
+			const dbUser = await this.prisma.user.findUnique({
+				where: { id: user.id },
+				select: { specialty: true },
+			});
+			const specialty = dbUser?.specialty;
+
+			let matchingFaultTypes: string[] = [];
+			if (specialty) {
+				if (specialty === TechnicianSpecialty.ELECTRICAL)
+					matchingFaultTypes = [FaultType.ELECTRICAL];
+				else if (specialty === TechnicianSpecialty.PLUMBING)
+					matchingFaultTypes = [FaultType.PLUMBING];
+				else if (specialty === TechnicianSpecialty.HVAC)
+					matchingFaultTypes = [FaultType.AC];
+				else if (specialty === TechnicianSpecialty.COMPUTER)
+					matchingFaultTypes = [FaultType.COMPUTER];
+				else if (specialty === TechnicianSpecialty.GENERAL) {
+					matchingFaultTypes = [
+						FaultType.ELECTRICAL,
+						FaultType.PLUMBING,
+						FaultType.AC,
+						FaultType.COMPUTER,
+						FaultType.FURNITURE,
+						FaultType.OTHER,
+					];
+				}
+			}
+
+			const techScopeWhere: any = {
+				type,
+				OR: [
+					{ assignedToId: user.id },
+					{ createdById: user.id },
+					...(type === ReportType.FAULT
+						? [
+								{
+									assignedToId: null,
+									status: ReportStatus.APPROVED,
+									faultType: { in: matchingFaultTypes },
+								},
+							]
+						: []),
+				],
+			};
+
+			const [total, assigned, inProgress, resolved] = await Promise.all([
+				this.prisma.report.count({ where: techScopeWhere }),
+				this.prisma.report.count({
+					where: {
+						type,
+						OR: [
+							{
+								assignedToId: user.id,
+								status: ReportStatus.ASSIGNED,
+							},
+							...(type === ReportType.FAULT
+								? [
+										{
+											assignedToId: null,
+											status: ReportStatus.APPROVED,
+											faultType: {
+												in: matchingFaultTypes,
+											},
+										},
+									]
+								: []),
+						],
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						type,
+						assignedToId: user.id,
+						status: ReportStatus.IN_PROGRESS,
+					},
+				}),
+				this.prisma.report.count({
+					where: {
+						type,
+						assignedToId: user.id,
+						status: ReportStatus.RESOLVED,
+					},
+				}),
+			]);
+
+			return { total, assigned, inProgress, resolved };
+		}
+
+		// Manager (global system stats)
 		const now = new Date();
 		const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
@@ -150,12 +309,24 @@ export class ReportsService {
 			recentResolvedReports,
 		] = await Promise.all([
 			this.prisma.report.count({ where: { type } }),
-			this.prisma.report.count({ where: { type, status: ReportStatus.PENDING_APPROVAL } }),
 			this.prisma.report.count({
-				where: { type, status: { in: [ReportStatus.ASSIGNED, ReportStatus.IN_PROGRESS] } },
+				where: { type, status: ReportStatus.PENDING_APPROVAL },
 			}),
 			this.prisma.report.count({
-				where: { type, status: { in: [ReportStatus.RESOLVED, ReportStatus.CLOSED] } },
+				where: {
+					type,
+					status: {
+						in: [ReportStatus.ASSIGNED, ReportStatus.IN_PROGRESS],
+					},
+				},
+			}),
+			this.prisma.report.count({
+				where: {
+					type,
+					status: {
+						in: [ReportStatus.RESOLVED, ReportStatus.CLOSED],
+					},
+				},
 			}),
 			this.prisma.report.count({
 				where: {
@@ -190,7 +361,9 @@ export class ReportsService {
 			this.prisma.report.findMany({
 				where: {
 					type,
-					status: { in: [ReportStatus.RESOLVED, ReportStatus.CLOSED] },
+					status: {
+						in: [ReportStatus.RESOLVED, ReportStatus.CLOSED],
+					},
 					updatedAt: { gte: thirtyDaysAgo },
 				},
 				select: {
@@ -217,7 +390,8 @@ export class ReportsService {
 		// Calculate average resolution time for the last 30 days
 		let totalResolutionTime = 0;
 		for (const r of recentResolvedReports) {
-			totalResolutionTime += r.updatedAt.getTime() - r.createdAt.getTime();
+			totalResolutionTime +=
+				r.updatedAt.getTime() - r.createdAt.getTime();
 		}
 		const avgResolutionTime =
 			recentResolvedReports.length > 0
@@ -338,7 +512,7 @@ export class ReportsService {
 				});
 				const specialty = dbUser?.specialty;
 
-				let matchingFaultTypes: FaultType[] = [];
+				let matchingFaultTypes: string[] = [];
 				if (specialty) {
 					if (specialty === TechnicianSpecialty.ELECTRICAL)
 						matchingFaultTypes = [FaultType.ELECTRICAL];
@@ -363,6 +537,7 @@ export class ReportsService {
 				conditions.push({
 					OR: [
 						{ assignedToId: user.id },
+						{ createdById: user.id },
 						{
 							assignedToId: null,
 							status: ReportStatus.APPROVED,
@@ -505,7 +680,10 @@ export class ReportsService {
 				break;
 
 			case Role.TECHNICIAN: {
-				if (report.assignedToId === user.id) {
+				if (
+					report.assignedToId === user.id ||
+					report.createdById === user.id
+				) {
 					hasAccess = true;
 					break;
 				}
@@ -516,7 +694,7 @@ export class ReportsService {
 				});
 				const specialty = dbUser?.specialty;
 
-				let matchingFaultTypes: FaultType[] = [];
+				let matchingFaultTypes: string[] = [];
 				if (specialty) {
 					if (specialty === TechnicianSpecialty.ELECTRICAL)
 						matchingFaultTypes = [FaultType.ELECTRICAL];
@@ -999,7 +1177,61 @@ export class ReportsService {
 		return `This action updates a #${id} report`;
 	}
 
-	remove(id: string) {
-		return `This action removes a #${id} report`;
+	async remove(id: string) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+			select: { id: true, status: true, evidenceUrls: true },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (
+			report.status !== ReportStatus.CANCELLED &&
+			report.status !== ReportStatus.CLOSED &&
+			report.status !== ReportStatus.REJECTED
+		) {
+			throw new BadRequestException(
+				'Solo se pueden eliminar reportes en estado CANCELADO o CERRADO.',
+			);
+		}
+
+		const evidenceUrls = report.evidenceUrls;
+
+		await this.prisma.$transaction([
+			this.prisma.reportStatusHistory.deleteMany({
+				where: { reportId: id },
+			}),
+			this.prisma.workLog.deleteMany({ where: { reportId: id } }),
+			this.prisma.notification.deleteMany({ where: { reportId: id } }),
+			this.prisma.report.delete({ where: { id } }),
+		]);
+
+		await this.deleteEvidenceFiles(evidenceUrls);
+
+		return { success: true };
+	}
+
+	private async deleteEvidenceFiles(evidenceUrls: string[]) {
+		const uploadsDir = path.join(process.cwd(), 'uploads', 'files');
+
+		await Promise.all(
+			evidenceUrls.map(async (url) => {
+				const filename = url.split('/uploads/files/').pop();
+				if (!filename) return;
+
+				try {
+					await unlink(path.join(uploadsDir, filename));
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+						console.error(
+							`No se pudo eliminar el archivo ${filename}:`,
+							error,
+						);
+					}
+				}
+			}),
+		);
 	}
 }
