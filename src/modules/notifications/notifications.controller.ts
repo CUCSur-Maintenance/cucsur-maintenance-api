@@ -6,10 +6,13 @@ import {
 	Patch,
 	Param,
 	Delete,
+	Query,
 } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
+import { PaginationDto } from '@/common/dto/pagination.dto';
+import { GetUser } from '@/common/decorators/get-user.decorator';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -21,10 +24,13 @@ export class NotificationsController {
 	}
 
 	@Get()
-	findAll() {
-		return this.notificationsService.findAll();
+	findAll(
+		@Query() paginationDto: PaginationDto,
+		@GetUser('id') userId: string,
+	) {
+		return this.notificationsService.findAll(paginationDto, userId);
 	}
-
+	
 	@Get(':id')
 	findOne(@Param('id') id: string) {
 		return this.notificationsService.findOne(+id);
