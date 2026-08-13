@@ -8,6 +8,7 @@ export class CreateNotificationDto {
 	@IsString()
 	@IsNotEmpty({ message: 'El ID de usuario es obligatorio' })
 	userId!: string;
+
 	@IsOptional()
 	@IsString()
 	reportId?: string;

@@ -21,12 +21,8 @@ export class NotificationsController {
 	constructor(private readonly notificationsService: NotificationsService) {}
 
 	@Post()
-	@HttpCode(HttpStatus.CREATED)
-	create(
-		@Body() createNotificationDto: CreateNotificationDto,
-		@GetUser('id') userId: string,
-	) {
-		return this.notificationsService.create(createNotificationDto, userId);
+	create(@Body() createNotificationDto: CreateNotificationDto) {
+		return this.notificationsService.create(createNotificationDto);
 	}
 
 	@Get()

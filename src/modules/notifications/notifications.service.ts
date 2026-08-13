@@ -61,7 +61,7 @@ export class NotificationsService {
 			where: { id, userId },
 		});
 
-		if (!userId) {
+		if (!notification) {
 			throw new NotFoundException('Notificación no encontrada');
 		}
 
