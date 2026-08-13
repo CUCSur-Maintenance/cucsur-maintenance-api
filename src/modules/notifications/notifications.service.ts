@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { PaginationDto } from '@/common/dto/pagination.dto';
@@ -40,7 +40,9 @@ export class NotificationsService {
 			}),
 			this.prisma.notification.count({ where }),
 		]);
+
 		const lastPage = Math.ceil(total / limit) || 1;
+
 		return {
 			data,
 			meta: {
@@ -54,15 +56,33 @@ export class NotificationsService {
 		};
 	}
 
+	async removeOne(id: string, userId: string) {
+		const notification = await this.prisma.notification.findFirst({
+			where: { id, userId },
+		});
+
+		if (!userId) {
+			throw new NotFoundException('Notificación no encontrada');
+		}
+
+		return this.prisma.notification.delete({
+			where: { id },
+		});
+	}
+
+	async removeAll(userId: string) {
+		return this.prisma.notification.deleteMany({
+			where: {
+				userId,
+			},
+		});
+	}
+
 	findOne(id: number) {
 		return `This action returns a #${id} notification`;
 	}
 
 	update(id: number, updateNotificationDto: UpdateNotificationDto) {
 		return `This action updates a #${id} notification`;
-	}
-
-	remove(id: number) {
-		return `This action removes a #${id} notification`;
 	}
 }

@@ -7,6 +7,8 @@ import {
 	Param,
 	Delete,
 	Query,
+	HttpCode,
+	HttpStatus,
 } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
@@ -19,8 +21,12 @@ export class NotificationsController {
 	constructor(private readonly notificationsService: NotificationsService) {}
 
 	@Post()
-	create(@Body() createNotificationDto: CreateNotificationDto) {
-		return this.notificationsService.create(createNotificationDto);
+	@HttpCode(HttpStatus.CREATED)
+	create(
+		@Body() createNotificationDto: CreateNotificationDto,
+		@GetUser('id') userId: string,
+	) {
+		return this.notificationsService.create(createNotificationDto, userId);
 	}
 
 	@Get()
@@ -30,7 +36,7 @@ export class NotificationsController {
 	) {
 		return this.notificationsService.findAll(paginationDto, userId);
 	}
-	
+
 	@Get(':id')
 	findOne(@Param('id') id: string) {
 		return this.notificationsService.findOne(+id);
@@ -44,8 +50,17 @@ export class NotificationsController {
 		return this.notificationsService.update(+id, updateNotificationDto);
 	}
 
-	@Delete(':id')
-	remove(@Param('id') id: string) {
-		return this.notificationsService.remove(+id);
+	//Eliminar todas las notificaciones
+	@Delete('all')
+	@HttpCode(HttpStatus.OK)
+	removeAll(@GetUser('id') userId: string) {
+		return this.notificationsService.removeAll(userId);
+	}
+
+	//Eliminar una  notificacione
+	@Delete('id')
+	@HttpCode(HttpStatus.OK)
+	removeOne(@Param('id') id: string, @GetUser('id') userId: string) {
+		return this.notificationsService.removeOne(id, userId);
 	}
 }
