@@ -8,7 +8,17 @@ import {
 	Delete,
 	UseGuards,
 	Query,
+	UploadedFile,
+	UseInterceptors,
+	Res,
+	BadRequestException,
+	StreamableFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { extname } from 'path';
+import type { Response } from 'express';
+import { ApiConsumes, ApiOperation } from '@nestjs/swagger';
 import { DepartmentsService } from './departments.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
@@ -30,6 +40,59 @@ export class DepartmentsController {
 	@Roles(Role.MANAGER)
 	create(@Body() createDepartmentDto: CreateDepartmentDto) {
 		return this.departmentsService.create(createDepartmentDto);
+	}
+
+	@Post('import')
+	@Roles(Role.MANAGER)
+	@ApiConsumes('multipart/form-data')
+	@ApiOperation({
+		summary:
+			'Importar departamentos desde un Excel (.xlsx) y devolver el archivo con el resultado',
+	})
+	@UseInterceptors(
+		FileInterceptor('file', {
+			storage: memoryStorage(),
+			fileFilter: (req, file, callback) => {
+				if (extname(file.originalname).toLowerCase() !== '.xlsx') {
+					return callback(
+						new BadRequestException(
+							'Solo se permiten archivos Excel (.xlsx)',
+						),
+						false,
+					);
+				}
+				callback(null, true);
+			},
+			limits: { fileSize: 2 * 1024 * 1024 },
+		}),
+	)
+	async importFromExcel(
+		@UploadedFile() file: Express.Multer.File,
+		@Res({ passthrough: true }) res: Response,
+	) {
+		if (!file) {
+			throw new BadRequestException('No se ha enviado el archivo Excel');
+		}
+
+		const result = await this.departmentsService.importFromExcel(file);
+
+		res.setHeader(
+			'Content-Type',
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		);
+		res.setHeader(
+			'Content-Disposition',
+			'attachment; filename="resultado-importacion-departamentos.xlsx"',
+		);
+		res.setHeader('X-Total', String(result.total));
+		res.setHeader('X-Created', String(result.created));
+		res.setHeader('X-Failed', String(result.failed));
+
+		if (result.failed > 0) {
+			res.status(400);
+		}
+
+		return new StreamableFile(result.buffer);
 	}
 
 	@Get('list')

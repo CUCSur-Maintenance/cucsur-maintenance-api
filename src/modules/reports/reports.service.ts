@@ -28,6 +28,7 @@ import { AssignReportDto } from './dto/assign-report.dto';
 import { StatusCommentDto } from './dto/status-comment.dto';
 import * as path from 'path';
 import { unlink } from 'fs/promises';
+import * as ExcelJS from 'exceljs';
 
 @Injectable()
 export class ReportsService {
@@ -412,9 +413,129 @@ export class ReportsService {
 	}
 
 	async findAll(filters: ReportFiltersDto, user: ActiveUser) {
+		const { page = 1, limit = 10 } = filters;
+		const skip = (page - 1) * limit;
+
+		this.resolvePeriod(filters);
+		const where = await this.buildReportWhere(filters, user);
+
+		const [data, total] = await this.prisma.$transaction([
+			this.prisma.report.findMany({
+				where,
+				skip,
+				take: limit,
+				include: {
+					createdBy: {
+						select: {
+							id: true,
+							name: true,
+							email: true,
+							role: true,
+						},
+					},
+					department: {
+						select: { id: true, name: true },
+					},
+					assignedTo: {
+						select: {
+							id: true,
+							name: true,
+							email: true,
+							role: true,
+						},
+					},
+				},
+				orderBy: { createdAt: 'desc' },
+			}),
+			this.prisma.report.count({ where }),
+		]);
+
+		return {
+			data,
+			meta: {
+				total,
+				page,
+				lastPage: Math.ceil(total / limit),
+				hasNextPage: page < Math.ceil(total / limit),
+				hasPreviousPage: page > 1,
+			},
+		};
+	}
+
+	async exportToExcel(filters: ReportFiltersDto, user: ActiveUser) {
+		if (!filters.period && !filters.startDate && !filters.endDate) {
+			throw new BadRequestException(
+				'Debes especificar un periodo (period) o un rango de fechas (startDate/endDate) para exportar',
+			);
+		}
+
+		this.resolvePeriod(filters);
+		const where = await this.buildReportWhere(filters, user);
+
+		const reports = await this.prisma.report.findMany({
+			where,
+			include: {
+				createdBy: { select: { id: true, name: true } },
+				department: { select: { id: true, name: true } },
+				assignedTo: { select: { id: true, name: true } },
+			},
+			orderBy: { createdAt: 'desc' },
+		});
+
+		const workbook = new ExcelJS.Workbook();
+		const worksheet = workbook.addWorksheet('Reportes');
+
+		worksheet.columns = [
+			{ header: 'ID', key: 'id', width: 12 },
+			{ header: 'Tipo', key: 'type', width: 20 },
+			{ header: 'Subcategoría', key: 'subcategory', width: 25 },
+			{ header: 'Sede', key: 'sede', width: 22 },
+			{ header: 'Ubicación', key: 'location', width: 30 },
+			{ header: 'Descripción', key: 'description', width: 40 },
+			{ header: 'Estado', key: 'status', width: 18 },
+			{ header: 'Prioridad', key: 'priority', width: 12 },
+			{ header: 'Impacto', key: 'impact', width: 10 },
+			{ header: 'Creador', key: 'creator', width: 25 },
+			{ header: 'Departamento', key: 'department', width: 25 },
+			{
+				header: 'Técnico Asignado',
+				key: 'technician',
+				width: 25,
+			},
+			{ header: 'Fecha Creación', key: 'createdAt', width: 18 },
+			{ header: 'Fecha Límite SLA', key: 'sla', width: 18 },
+		];
+
+		worksheet.getRow(1).font = { bold: true };
+
+		worksheet.addRows(
+			reports.map((r) => ({
+				id: r.id.slice(0, 8),
+				type: r.type,
+				subcategory: r.subcategory,
+				sede: r.sede,
+				location: r.location,
+				description: r.description,
+				status: r.status,
+				priority: r.priority,
+				impact: r.impact,
+				creator: r.createdBy?.name ?? '',
+				department: r.department?.name ?? '',
+				technician: r.assignedTo?.name ?? '',
+				createdAt: this.formatDate(r.createdAt),
+				sla: r.slaDeadline ? this.formatDate(r.slaDeadline) : '',
+			})),
+		);
+
+		const buffer = await workbook.xlsx.writeBuffer();
+		return Buffer.from(buffer);
+	}
+
+	private async buildReportWhere(
+		filters: ReportFiltersDto,
+		user: ActiveUser,
+	) {
 		const {
-			page = 1,
-			limit = 10,
 			search,
 			type,
 			status,
@@ -429,12 +550,10 @@ export class ReportsService {
 			startDate,
 			endDate,
 		} = filters;
-		const skip = (page - 1) * limit;
 
 		const conditions: any[] = [];
 
 		if (search) {
-			// ponytail: contains search relies on database sequential/index scan on text fields. Upgrade to full-text search (tsvector/trgm) if table grows to millions of rows.
 			conditions.push({
 				OR: [
 					{ subcategory: { contains: search, mode: 'insensitive' } },
@@ -460,7 +579,6 @@ export class ReportsService {
 
 		if (type) conditions.push({ type });
 		if (status) {
-			// ponytail: supports querying a single status or multiple statuses via an array using Prisma's "in" operator.
 			conditions.push({
 				status: Array.isArray(status) ? { in: status } : status,
 			});
@@ -481,7 +599,6 @@ export class ReportsService {
 			}
 			if (endDate) {
 				const date = new Date(endDate);
-				// ponytail: Simple heuristic to set end of day for YYYY-MM-DD query parameters.
 				if (endDate.length === 10 && !isNaN(date.getTime())) {
 					date.setUTCHours(23, 59, 59, 999);
 				}
@@ -490,22 +607,18 @@ export class ReportsService {
 			conditions.push({ createdAt: dateFilter });
 		}
 
-		// Apply Role-based visibility restrictions
 		switch (user.role) {
 			case Role.MEMBER:
-				// A Member only sees the reports he created
 				conditions.push({ createdById: user.id });
 				break;
 
 			case Role.DEPARTMENT_HEAD:
-				// A Department Head only sees the reports of his own department
 				conditions.push({
 					departmentId: user.departmentId || 'non-existent-id',
 				});
 				break;
 
 			case Role.TECHNICIAN: {
-				// A Technician sees the tasks assigned to him or reports without an assignee of his specialty (with status APPROVED)
 				const dbUser = await this.prisma.user.findUnique({
 					where: { id: user.id },
 					select: { specialty: true },
@@ -549,53 +662,48 @@ export class ReportsService {
 			}
 
 			case Role.MANAGER:
-				// A Manager has full global control.
 				break;
 		}
 
-		const where = conditions.length > 0 ? { AND: conditions } : {};
+		return conditions.length > 0 ? { AND: conditions } : {};
+	}
 
-		const [data, total] = await this.prisma.$transaction([
-			this.prisma.report.findMany({
-				where,
-				skip,
-				take: limit,
-				include: {
-					createdBy: {
-						select: {
-							id: true,
-							name: true,
-							email: true,
-							role: true,
-						},
-					},
-					department: {
-						select: { id: true, name: true },
-					},
-					assignedTo: {
-						select: {
-							id: true,
-							name: true,
-							email: true,
-							role: true,
-						},
-					},
-				},
-				orderBy: { createdAt: 'desc' },
-			}),
-			this.prisma.report.count({ where }),
-		]);
+	private resolvePeriod(filters: ReportFiltersDto): void {
+		if (!filters.period) return;
 
-		return {
-			data,
-			meta: {
-				total,
-				page,
-				lastPage: Math.ceil(total / limit),
-				hasNextPage: page < Math.ceil(total / limit),
-				hasPreviousPage: page > 1,
-			},
-		};
+		const now = new Date();
+		let start: Date;
+
+		switch (filters.period) {
+			case '7d':
+				start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+				break;
+			case '1m':
+				start = new Date(now);
+				start.setMonth(start.getMonth() - 1);
+				break;
+			case '6m':
+				start = new Date(now);
+				start.setMonth(start.getMonth() - 6);
+				break;
+			case '1y':
+				start = new Date(now);
+				start.setFullYear(start.getFullYear() - 1);
+				break;
+		}
+
+		filters.startDate = start!.toISOString();
+		filters.endDate = now.toISOString();
+	}
+
+	private formatDate(date: Date): string {
+		const d = new Date(date);
+		const dd = String(d.getDate()).padStart(2, '0');
+		const mm = String(d.getMonth() + 1).padStart(2, '0');
+		const yyyy = d.getFullYear();
+		const hh = String(d.getHours()).padStart(2, '0');
+		const min = String(d.getMinutes()).padStart(2, '0');
+		return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 	}
 
 	async findOne(id: string, user: ActiveUser) {
@@ -922,6 +1030,8 @@ export class ReportsService {
 					changedById: user.id,
 				},
 			});
+
+			// CREAR UN REGISTRO EN LA TABLA NOTIFICACIONES
 
 			return { success: true };
 		});

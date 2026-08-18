@@ -20,6 +20,7 @@ async function bootstrap() {
 		origin: true,
 		methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
 		allowedHeaders: 'Content-Type, Authorization',
+		exposedHeaders: 'X-Total, X-Created, X-Failed, Content-Disposition',
 		credentials: true,
 	});
 

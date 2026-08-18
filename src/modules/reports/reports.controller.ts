@@ -8,7 +8,10 @@ import {
 	Delete,
 	UseGuards,
 	Query,
+	Res,
+	StreamableFile,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ReportsService } from './reports.service';
 import { CreateReportDto } from './dto/create-report.dto';
 import { UpdateReportDto } from './dto/update-report.dto';
@@ -48,6 +51,31 @@ export class ReportsController {
 	})
 	findAll(@Query() filters: ReportFiltersDto, @GetUser() user: ActiveUser) {
 		return this.reportsService.findAll(filters, user);
+	}
+
+	@Get('export')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary:
+			'Exportar reportes a Excel con los mismos filtros y visibilidad que el listado',
+	})
+	async exportToExcel(
+		@Query() filters: ReportFiltersDto,
+		@GetUser() user: ActiveUser,
+		@Res({ passthrough: true }) res: Response,
+	) {
+		const buffer = await this.reportsService.exportToExcel(filters, user);
+
+		res.setHeader(
+			'Content-Type',
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		);
+		res.setHeader(
+			'Content-Disposition',
+			'attachment; filename="reportes.xlsx"',
+		);
+
+		return new StreamableFile(buffer);
 	}
 
 	@Get('faults/stats')

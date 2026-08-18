@@ -95,6 +95,17 @@ export class ReportFiltersDto extends PaginationDto {
 	createdById?: string;
 
 	@ApiPropertyOptional({
+		description:
+			'Periodo predefinido: 7d (última semana), 1m (último mes), 6m (últimos 6 meses), 1y (último año). Ignora startDate/endDate.',
+		enum: ['7d', '1m', '6m', '1y'],
+	})
+	@IsOptional()
+	@IsIn(['7d', '1m', '6m', '1y'], {
+		message: 'period debe ser 7d, 1m, 6m o 1y',
+	})
+	period?: string;
+
+	@ApiPropertyOptional({
 		description: 'Fecha de inicio del rango de búsqueda (ISO-8601)',
 	})
 	@IsOptional()

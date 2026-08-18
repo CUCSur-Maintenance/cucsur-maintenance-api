@@ -12,6 +12,16 @@ import { Role, Prisma } from '@prisma/client';
 import { DepartmentFiltersDto } from './dto/department-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
 import { ApiDepartment } from './entities/department.entity';
+import { randomBytes } from 'crypto';
+import * as ExcelJS from 'exceljs';
+
+interface ExcelDepartmentRow {
+	rowNumber: number;
+	name: string;
+	isPublic: boolean;
+	error?: string;
+	enrollmentCode?: string;
+}
 
 @Injectable()
 export class DepartmentsService {
@@ -89,6 +99,146 @@ export class DepartmentsService {
 
 			throw error;
 		}
+	}
+
+	async importFromExcel(file: Express.Multer.File) {
+		const workbook = new ExcelJS.Workbook();
+		try {
+			await workbook.xlsx.load(file.buffer.buffer as ArrayBuffer);
+		} catch {
+			throw new BadRequestException(
+				'El archivo no es un Excel (.xlsx) válido',
+			);
+		}
+
+		const worksheet = workbook.worksheets[0];
+		if (!worksheet || worksheet.actualRowCount === 0) {
+			throw new BadRequestException('El archivo no contiene datos');
+		}
+
+		const { nameCol, isPublicCol } = this.readHeader(worksheet);
+
+		const [existingNames, existingCodes] = await Promise.all([
+			this.prisma.department.findMany({ select: { name: true } }),
+			this.prisma.department.findMany({
+				where: { enrollmentCode: { not: null } },
+				select: { enrollmentCode: true },
+			}),
+		]);
+
+		const dbNames = new Set(existingNames.map((d) => d.name.toLowerCase()));
+		const usedCodes = new Set(
+			existingCodes
+				.map((c) => c.enrollmentCode)
+				.filter((c): c is string => !!c),
+		);
+
+		const fileNames = new Set<string>();
+		const parsed: ExcelDepartmentRow[] = [];
+
+		for (let i = 2; i <= worksheet.actualRowCount; i++) {
+			const row = worksheet.getRow(i);
+			const name = (row.getCell(nameCol).text ?? '').trim();
+			const rawIsPublic =
+				isPublicCol > 0
+					? (row.getCell(isPublicCol).text ?? '').trim()
+					: '';
+
+			if (!name && !rawIsPublic) continue;
+
+			const item: ExcelDepartmentRow = {
+				rowNumber: i,
+				name,
+				isPublic: true,
+			};
+
+			if (!name) {
+				item.error = 'El nombre es obligatorio';
+			} else {
+				const normalizedName = name.toLowerCase();
+				if (fileNames.has(normalizedName)) {
+					item.error = 'El nombre se repite en el archivo';
+				} else if (dbNames.has(normalizedName)) {
+					item.error = 'Ya existe un departamento con ese nombre';
+				} else {
+					fileNames.add(normalizedName);
+				}
+			}
+
+			if (rawIsPublic) {
+				const normalized = this.normalizeText(rawIsPublic);
+				if (
+					['SI', 'VERDADERO', 'TRUE', '1', 'S', 'X'].includes(
+						normalized,
+					)
+				) {
+					item.isPublic = true;
+				} else if (
+					['NO', 'FALSO', 'FALSE', '0', 'N'].includes(normalized)
+				) {
+					item.isPublic = false;
+				} else {
+					item.error = 'Valor inválido para ES_PUBLICO (use SI/NO)';
+				}
+			}
+
+			parsed.push(item);
+		}
+
+		if (parsed.length === 0) {
+			throw new BadRequestException(
+				'El archivo no contiene filas de datos',
+			);
+		}
+
+		const failed = parsed.filter((r) => r.error).length;
+
+		if (failed > 0) {
+			const buffer = await this.buildResultWorkbook(parsed, false);
+			return {
+				buffer,
+				total: parsed.length,
+				created: 0,
+				failed,
+			};
+		}
+
+		for (const item of parsed) {
+			if (item.isPublic) continue;
+			item.enrollmentCode = this.generateEnrollmentCode(usedCodes);
+			usedCodes.add(item.enrollmentCode);
+		}
+
+		try {
+			await this.prisma.$transaction(
+				parsed.map((item) =>
+					this.prisma.department.create({
+						data: {
+							name: item.name,
+							isPublic: item.isPublic,
+							enrollmentCode: item.enrollmentCode ?? null,
+						},
+					}),
+				),
+			);
+		} catch (error) {
+			if (error instanceof Prisma.PrismaClientKnownRequestError) {
+				if (error.code === 'P2002') {
+					throw new ConflictException(
+						'Algún nombre o código ya existe en la base de datos',
+					);
+				}
+			}
+			throw error;
+		}
+
+		const buffer = await this.buildResultWorkbook(parsed, true);
+		return {
+			buffer,
+			total: parsed.length,
+			created: parsed.length,
+			failed: 0,
+		};
 	}
 
 	async findAll(filters: DepartmentFiltersDto) {
@@ -362,5 +512,92 @@ export class DepartmentsService {
 		}
 
 		return await this.prisma.department.delete({ where: { id } });
+	}
+
+	private readHeader(worksheet: ExcelJS.Worksheet) {
+		const headerRow = worksheet.getRow(1);
+		let nameCol = 0;
+		let isPublicCol = 0;
+
+		headerRow.eachCell((cell, colNumber) => {
+			const header = this.normalizeText(cell.text ?? '');
+			if (header === 'NOMBRE') nameCol = colNumber;
+			else if (header === 'ESPUBLICO' || header === 'PUBLICO') {
+				isPublicCol = colNumber;
+			}
+		});
+
+		if (!nameCol) {
+			throw new BadRequestException(
+				'La columna "NOMBRE" es obligatoria en la primera fila',
+			);
+		}
+
+		return { nameCol, isPublicCol };
+	}
+
+	private normalizeText(value: string): string {
+		return value
+			.toUpperCase()
+			.replace(/[ÁÀÄÂ]/g, 'A')
+			.replace(/[ÉÈËÊ]/g, 'E')
+			.replace(/[ÍÌÏÎ]/g, 'I')
+			.replace(/[ÓÒÖÔ]/g, 'O')
+			.replace(/[ÚÙÜÛ]/g, 'U')
+			.replace(/Ñ/g, 'N')
+			.replace(/[^A-Z0-9]/g, '');
+	}
+
+	private generateEnrollmentCode(usedCodes: Set<string>): string {
+		let code = '';
+		do {
+			code = randomBytes(6)
+				.readUIntBE(0, 6)
+				.toString(36)
+				.toUpperCase()
+				.padStart(8, '0');
+		} while (usedCodes.has(code));
+		return code;
+	}
+
+	private async buildResultWorkbook(
+		rows: ExcelDepartmentRow[],
+		committed: boolean,
+	) {
+		const workbook = new ExcelJS.Workbook();
+		const worksheet = workbook.addWorksheet('Resultado');
+
+		worksheet.columns = [
+			{ header: 'NOMBRE', key: 'name', width: 40 },
+			{ header: 'ES_PUBLICO', key: 'isPublic', width: 14 },
+			{ header: 'CODIGO_INSCRIPCION', key: 'code', width: 22 },
+			{ header: 'ESTADO', key: 'status', width: 14 },
+			{ header: 'DETALLE', key: 'detail', width: 50 },
+		];
+
+		worksheet.getRow(1).font = { bold: true };
+
+		worksheet.addRows(
+			rows.map((row) => ({
+				name: row.name,
+				isPublic: row.isPublic ? 'SI' : 'NO',
+				code: row.enrollmentCode ?? '',
+				status: row.error
+					? 'Error'
+					: committed
+						? 'Creado'
+						: 'Pendiente',
+				detail:
+					row.error ??
+					(committed && row.enrollmentCode
+						? 'Código generado automáticamente'
+						: committed
+							? ''
+							: 'Importación cancelada por errores en otras filas'),
+			})),
+		);
+
+		const buffer = await workbook.xlsx.writeBuffer();
+		return Buffer.from(buffer);
 	}
 }
