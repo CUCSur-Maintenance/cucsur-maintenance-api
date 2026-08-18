@@ -36,14 +36,6 @@ export class NotificationsController {
 		return this.notificationsService.findOne(+id);
 	}
 
-	@Patch(':id')
-	update(
-		@Param('id') id: string,
-		@Body() updateNotificationDto: UpdateNotificationDto,
-	) {
-		return this.notificationsService.update(+id, updateNotificationDto);
-	}
-
 	//Eliminar todas las notificaciones
 	@Delete('all')
 	@HttpCode(HttpStatus.OK)
