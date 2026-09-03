@@ -95,13 +95,13 @@ describe('ReportsService Transitions', () => {
 			).rejects.toThrow(BadRequestException);
 		});
 
-		it('should throw ForbiddenException if user role is not DEPARTMENT_HEAD', async () => {
+		it('should throw ForbiddenException if user role is not authorized to approve', async () => {
 			prisma.report.findUnique.mockResolvedValue(dummyReport);
 
 			await expect(
 				service.approve('report-id-1', { comment: 'ok' }, {
 					id: 'user-1',
-					role: Role.MANAGER,
+					role: Role.MEMBER,
 					departmentId: 'dept-id-1',
 				} as ActiveUser),
 			).rejects.toThrow(ForbiddenException);
@@ -148,7 +148,7 @@ describe('ReportsService Transitions', () => {
 					changedById: 'user-1',
 				},
 			});
-			expect(result.status).toBe(ReportStatus.APPROVED);
+			expect(result).toEqual({ success: true });
 		});
 	});
 
@@ -194,10 +194,10 @@ describe('ReportsService Transitions', () => {
 					changedById: 'user-1',
 				},
 			});
-			expect(result.status).toBe(ReportStatus.REJECTED);
+			expect(result).toEqual({ success: true });
 		});
 
-		it('should throw ForbiddenException if rejecting pending report as non-department head', async () => {
+		it('should throw ForbiddenException if rejecting pending report as unauthorized role', async () => {
 			prisma.report.findUnique.mockResolvedValue(dummyReport);
 
 			await expect(
@@ -206,7 +206,7 @@ describe('ReportsService Transitions', () => {
 					{ comment: 'Rechazado por jefe' },
 					{
 						id: 'user-1',
-						role: Role.MANAGER,
+						role: Role.MEMBER,
 						departmentId: 'dept-id-1',
 					} as ActiveUser,
 				),
@@ -245,10 +245,10 @@ describe('ReportsService Transitions', () => {
 					changedById: 'user-manager',
 				},
 			});
-			expect(result.status).toBe(ReportStatus.REJECTED);
+			expect(result).toEqual({ success: true });
 		});
 
-		it('should throw ForbiddenException if rejecting approved report as department head', async () => {
+		it('should throw ForbiddenException if rejecting approved report as department head of different department', async () => {
 			prisma.report.findUnique.mockResolvedValue({
 				...dummyReport,
 				status: ReportStatus.APPROVED,
@@ -261,7 +261,7 @@ describe('ReportsService Transitions', () => {
 					{
 						id: 'user-1',
 						role: Role.DEPARTMENT_HEAD,
-						departmentId: 'dept-id-1',
+						departmentId: 'different-dept',
 					} as ActiveUser,
 				),
 			).rejects.toThrow(ForbiddenException);

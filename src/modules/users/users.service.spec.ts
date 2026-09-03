@@ -43,7 +43,7 @@ describe('UsersService - changeRole', () => {
 		).rejects.toThrow(NotFoundException);
 	});
 
-	it('should throw BadRequestException when changing to TECHNICIAN without specialty', async () => {
+	it('should throw BadRequestException when changing to TECHNICIAN without specialties', async () => {
 		prisma.user.findUnique.mockResolvedValue({
 			id: 'u1',
 			role: Role.MEMBER,
@@ -52,7 +52,7 @@ describe('UsersService - changeRole', () => {
 		await expect(
 			service.changeRole('u1', {
 				role: Role.TECHNICIAN,
-				specialty: '   ',
+				specialties: [],
 			}),
 		).rejects.toThrow(BadRequestException);
 	});
@@ -100,7 +100,7 @@ describe('UsersService - changeRole', () => {
 		prisma.user.findUnique.mockResolvedValue({
 			id: 'u-tech',
 			role: Role.TECHNICIAN,
-			specialty: 'Electricity',
+			specialties: ['ELECTRICAL'],
 			headOfDepartment: null,
 		});
 		prisma.report.findMany.mockResolvedValue([{ id: 'rep1' }]);
@@ -117,7 +117,7 @@ describe('UsersService - changeRole', () => {
 		});
 		expect(prisma.user.update).toHaveBeenCalledWith({
 			where: { id: 'u-tech' },
-			data: { role: Role.MEMBER, specialty: null },
+			data: { role: Role.MEMBER, specialties: [] },
 			select: expect.any(Object),
 		});
 	});

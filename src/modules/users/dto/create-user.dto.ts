@@ -29,7 +29,8 @@ export class CreateUserDto {
 
 	@IsOptional()
 	@IsIn(TECHNICIAN_SPECIALTIES, {
-		message: 'La especialidad proporcionada no es válida',
+		each: true,
+		message: 'Una o más especialidades proporcionadas no son válidas',
 	})
-	specialty?: string;
+	specialties?: string[];
 }

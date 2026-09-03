@@ -78,7 +78,7 @@ model User {
   headOfDepartment Department? @relation("DepartmentHead")
 
   // Solo aplica si role == TECHNICIAN
-  specialty String?
+  specialties String[] @default([])
 
   // Reportes creados por este usuario
   reportsCreated Report[] @relation("ReportCreator")

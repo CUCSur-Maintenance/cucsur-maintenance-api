@@ -81,13 +81,13 @@ async function main() {
 			email: 'tech.electrico@cucsur.udg.mx',
 			name: 'Juan Eléctrico',
 			role: Role.TECHNICIAN,
-			specialty: 'ELECTRICAL',
+			specialties: ['ELECTRICAL'],
 		},
 		{
 			email: 'tech.computo@cucsur.udg.mx',
 			name: 'Maria Cómputo',
 			role: Role.TECHNICIAN,
-			specialty: 'COMPUTER',
+			specialties: ['COMPUTER'],
 		},
 		{
 			email: 'head.cag@cucsur.udg.mx',
@@ -117,7 +117,7 @@ async function main() {
 			email: 'tech.plomero@cucsur.udg.mx',
 			name: 'Pedro Plomería',
 			role: Role.TECHNICIAN,
-			specialty: 'PLUMBING',
+			specialties: ['PLUMBING'],
 		},
 	];
 
@@ -128,10 +128,11 @@ async function main() {
 			update: {
 				role: user.role,
 				departmentId: user.departmentId,
-				specialty: user.specialty,
+				specialties: user.specialties ?? [],
 			},
 			create: {
 				...user,
+				specialties: user.specialties ?? [],
 				password,
 			},
 		});

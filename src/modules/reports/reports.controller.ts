@@ -14,7 +14,6 @@ import {
 import type { Response } from 'express';
 import { ReportsService } from './reports.service';
 import { CreateReportDto } from './dto/create-report.dto';
-import { UpdateReportDto } from './dto/update-report.dto';
 import { UpdatePriorityDto } from './dto/update-priority.dto';
 import { ApproveReportDto } from './dto/approve-report.dto';
 import { RejectReportDto } from './dto/reject-report.dto';
@@ -231,11 +230,6 @@ export class ReportsController {
 		@GetUser() user: ActiveUser,
 	) {
 		return this.reportsService.updatePriority(id, dto, user);
-	}
-
-	@Patch(':id/edit')
-	update(@Param('id') id: string, @Body() updateReportDto: UpdateReportDto) {
-		return this.reportsService.update(id, updateReportDto);
 	}
 
 	@Delete(':id/remove')

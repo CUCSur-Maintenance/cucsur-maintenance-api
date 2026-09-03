@@ -20,14 +20,42 @@ export const SERVICE_TYPES = Object.values(ServiceType);
 
 export const TechnicianSpecialty = {
 	ELECTRICAL: 'ELECTRICAL',
+	GARDENING: 'GARDENING',
 	PLUMBING: 'PLUMBING',
 	HVAC: 'HVAC',
 	COMPUTER: 'COMPUTER',
+	CLEANING: 'CLEANING',
 	GENERAL: 'GENERAL',
 } as const;
 export type TechnicianSpecialty =
 	(typeof TechnicianSpecialty)[keyof typeof TechnicianSpecialty];
 export const TECHNICIAN_SPECIALTIES = Object.values(TechnicianSpecialty);
+
+export const SPECIALTY_TO_FAULT_TYPES: Record<
+	TechnicianSpecialty,
+	readonly FaultType[]
+> = {
+	[TechnicianSpecialty.ELECTRICAL]: [FaultType.ELECTRICAL],
+	[TechnicianSpecialty.PLUMBING]: [FaultType.PLUMBING],
+	[TechnicianSpecialty.HVAC]: [FaultType.AC],
+	[TechnicianSpecialty.COMPUTER]: [FaultType.COMPUTER],
+	[TechnicianSpecialty.CLEANING]: [],
+	[TechnicianSpecialty.GARDENING]: [],
+	[TechnicianSpecialty.GENERAL]: FAULT_TYPES,
+};
+
+export function getMatchingFaultTypes(specialties: string[] = []): string[] {
+	const matching = new Set<string>();
+	for (const spec of specialties) {
+		const faults = SPECIALTY_TO_FAULT_TYPES[spec as TechnicianSpecialty];
+		if (faults) {
+			for (const fault of faults) {
+				matching.add(fault);
+			}
+		}
+	}
+	return Array.from(matching);
+}
 
 export const Campus = {
 	CUCSUR_AUTLAN: 'CUCSUR_AUTLAN',

@@ -11,7 +11,10 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { Role, Prisma } from '@prisma/client';
 import { DepartmentFiltersDto } from './dto/department-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
-import { ApiDepartment } from './entities/department.entity';
+import {
+	ApiDepartment,
+	ApiDepartmentsListResponse,
+} from './entities/department.entity';
 import { randomBytes } from 'crypto';
 import * as ExcelJS from 'exceljs';
 
@@ -45,7 +48,6 @@ export class DepartmentsService {
 	}
 
 	async create(dto: CreateDepartmentDto) {
-		// Validar que si es restringido, tenga código de inscripción
 		if (dto.isPublic === false && !dto.enrollmentCode) {
 			throw new BadRequestException(
 				'El código de inscripción es obligatorio para departamentos restringidos',
@@ -85,10 +87,7 @@ export class DepartmentsService {
 					});
 				}
 
-				return await tx.department.findUnique({
-					where: { id: dept.id },
-					include: { head: true },
-				});
+				return { success: true, id: dept.id };
 			});
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -241,7 +240,9 @@ export class DepartmentsService {
 		};
 	}
 
-	async findAll(filters: DepartmentFiltersDto) {
+	async findAll(
+		filters: DepartmentFiltersDto,
+	): Promise<ApiDepartmentsListResponse> {
 		const { page = 1, limit = 10, search, isPublic } = filters;
 		const skip = (page - 1) * limit;
 
@@ -267,6 +268,7 @@ export class DepartmentsService {
 							id: true,
 							name: true,
 							email: true,
+							role: true,
 							avatar: true,
 						},
 					},
@@ -280,7 +282,25 @@ export class DepartmentsService {
 		]);
 
 		return {
-			data,
+			data: data.map((department) => ({
+				id: department.id,
+				name: department.name,
+				isPublic: department.isPublic,
+				enrollmentCode: department.enrollmentCode,
+				bannerId: department.bannerId,
+				createdAt: department.createdAt.toISOString(),
+				requiresApproval: department.requiresApproval,
+				head: department.head
+					? {
+							id: department.head.id,
+							name: department.head.name,
+							email: department.head.email,
+							role: department.head.role,
+							avatar: department.head.avatar,
+						}
+					: null,
+				_count: department._count,
+			})),
 			meta: {
 				total,
 				page,

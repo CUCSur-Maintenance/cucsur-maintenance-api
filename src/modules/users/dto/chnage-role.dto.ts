@@ -12,7 +12,8 @@ export class ChangeRoleDto {
 
 	@IsOptional()
 	@IsEnum(TechnicianSpecialty, {
-		message: 'La especialidad proporcionada no es válida',
+		each: true,
+		message: 'Una o más especialidades proporcionadas no son válidas',
 	})
-	specialty?: TechnicianSpecialty;
+	specialties?: TechnicianSpecialty[];
 }

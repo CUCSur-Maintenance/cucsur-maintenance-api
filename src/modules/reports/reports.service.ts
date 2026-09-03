@@ -5,7 +5,6 @@ import {
 	BadRequestException,
 } from '@nestjs/common';
 import { CreateReportDto } from './dto/create-report.dto';
-import { UpdateReportDto } from './dto/update-report.dto';
 import { UpdatePriorityDto } from './dto/update-priority.dto';
 import { ApproveReportDto } from './dto/approve-report.dto';
 import { RejectReportDto } from './dto/reject-report.dto';
@@ -17,10 +16,7 @@ import {
 	Priority,
 	ImpactLevel,
 } from '@prisma/client';
-import {
-	FaultType,
-	TechnicianSpecialty,
-} from '@/common/constants/domain.constants';
+import { getMatchingFaultTypes } from '@/common/constants/domain.constants';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
@@ -207,31 +203,11 @@ export class ReportsService {
 		if (user.role === Role.TECHNICIAN) {
 			const dbUser = await this.prisma.user.findUnique({
 				where: { id: user.id },
-				select: { specialty: true },
+				select: { specialties: true },
 			});
-			const specialty = dbUser?.specialty;
-
-			let matchingFaultTypes: string[] = [];
-			if (specialty) {
-				if (specialty === TechnicianSpecialty.ELECTRICAL)
-					matchingFaultTypes = [FaultType.ELECTRICAL];
-				else if (specialty === TechnicianSpecialty.PLUMBING)
-					matchingFaultTypes = [FaultType.PLUMBING];
-				else if (specialty === TechnicianSpecialty.HVAC)
-					matchingFaultTypes = [FaultType.AC];
-				else if (specialty === TechnicianSpecialty.COMPUTER)
-					matchingFaultTypes = [FaultType.COMPUTER];
-				else if (specialty === TechnicianSpecialty.GENERAL) {
-					matchingFaultTypes = [
-						FaultType.ELECTRICAL,
-						FaultType.PLUMBING,
-						FaultType.AC,
-						FaultType.COMPUTER,
-						FaultType.FURNITURE,
-						FaultType.OTHER,
-					];
-				}
-			}
+			const matchingFaultTypes = getMatchingFaultTypes(
+				dbUser?.specialties ?? [],
+			);
 
 			const techScopeWhere: any = {
 				type,
@@ -621,31 +597,11 @@ export class ReportsService {
 			case Role.TECHNICIAN: {
 				const dbUser = await this.prisma.user.findUnique({
 					where: { id: user.id },
-					select: { specialty: true },
+					select: { specialties: true },
 				});
-				const specialty = dbUser?.specialty;
-
-				let matchingFaultTypes: string[] = [];
-				if (specialty) {
-					if (specialty === TechnicianSpecialty.ELECTRICAL)
-						matchingFaultTypes = [FaultType.ELECTRICAL];
-					else if (specialty === TechnicianSpecialty.PLUMBING)
-						matchingFaultTypes = [FaultType.PLUMBING];
-					else if (specialty === TechnicianSpecialty.HVAC)
-						matchingFaultTypes = [FaultType.AC];
-					else if (specialty === TechnicianSpecialty.COMPUTER)
-						matchingFaultTypes = [FaultType.COMPUTER];
-					else if (specialty === TechnicianSpecialty.GENERAL) {
-						matchingFaultTypes = [
-							FaultType.ELECTRICAL,
-							FaultType.PLUMBING,
-							FaultType.AC,
-							FaultType.COMPUTER,
-							FaultType.FURNITURE,
-							FaultType.OTHER,
-						];
-					}
-				}
+				const matchingFaultTypes = getMatchingFaultTypes(
+					dbUser?.specialties ?? [],
+				);
 
 				conditions.push({
 					OR: [
@@ -798,31 +754,11 @@ export class ReportsService {
 
 				const dbUser = await this.prisma.user.findUnique({
 					where: { id: user.id },
-					select: { specialty: true },
+					select: { specialties: true },
 				});
-				const specialty = dbUser?.specialty;
-
-				let matchingFaultTypes: string[] = [];
-				if (specialty) {
-					if (specialty === TechnicianSpecialty.ELECTRICAL)
-						matchingFaultTypes = [FaultType.ELECTRICAL];
-					else if (specialty === TechnicianSpecialty.PLUMBING)
-						matchingFaultTypes = [FaultType.PLUMBING];
-					else if (specialty === TechnicianSpecialty.HVAC)
-						matchingFaultTypes = [FaultType.AC];
-					else if (specialty === TechnicianSpecialty.COMPUTER)
-						matchingFaultTypes = [FaultType.COMPUTER];
-					else if (specialty === TechnicianSpecialty.GENERAL) {
-						matchingFaultTypes = [
-							FaultType.ELECTRICAL,
-							FaultType.PLUMBING,
-							FaultType.AC,
-							FaultType.COMPUTER,
-							FaultType.FURNITURE,
-							FaultType.OTHER,
-						];
-					}
-				}
+				const matchingFaultTypes = getMatchingFaultTypes(
+					dbUser?.specialties ?? [],
+				);
 
 				hasAccess =
 					!!report.faultType &&
@@ -872,7 +808,7 @@ export class ReportsService {
 
 		// ponytail: Perform update inside transaction to guarantee consistency with ReportStatusHistory.
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.APPROVED },
 			});
@@ -927,7 +863,7 @@ export class ReportsService {
 
 		// ponytail: Perform update inside transaction to guarantee consistency with ReportStatusHistory.
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.REJECTED },
 			});
@@ -1014,7 +950,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: {
 					status: ReportStatus.ASSIGNED,
@@ -1067,7 +1003,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: {
 					status: ReportStatus.ASSIGNED,
@@ -1111,7 +1047,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.IN_PROGRESS },
 			});
@@ -1151,7 +1087,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.RESOLVED },
 			});
@@ -1191,7 +1127,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.CLOSED },
 			});
@@ -1242,7 +1178,7 @@ export class ReportsService {
 		}
 
 		return this.prisma.$transaction(async (tx) => {
-			const updatedReport = await tx.report.update({
+			await tx.report.update({
 				where: { id },
 				data: { status: ReportStatus.CANCELLED },
 			});
@@ -1281,10 +1217,6 @@ export class ReportsService {
 		});
 
 		return updatedReport;
-	}
-
-	update(id: string, updateReportDto: UpdateReportDto) {
-		return `This action updates a #${id} report`;
 	}
 
 	async remove(id: string) {

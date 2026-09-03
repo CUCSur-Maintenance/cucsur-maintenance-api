@@ -36,7 +36,10 @@ export class RegisterDto {
 	@IsOptional()
 	accessCode?: string;
 
-	@IsIn(TECHNICIAN_SPECIALTIES, { message: 'La especialidad no es válida.' })
 	@IsOptional()
-	specialty?: string;
+	@IsIn(TECHNICIAN_SPECIALTIES, {
+		each: true,
+		message: 'Una o más especialidades no son válidas.',
+	})
+	specialties?: string[];
 }

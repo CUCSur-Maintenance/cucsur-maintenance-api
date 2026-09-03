@@ -20,3 +20,16 @@ export type ApiDepartment = {
 		reports: number;
 	};
 };
+
+export type PaginationMeta = {
+	total: number;
+	page: number;
+	lastPage: number;
+	hasNextPage: boolean;
+	hasPreviousPage: boolean;
+};
+
+export type ApiDepartmentsListResponse = {
+	data: ApiDepartment[];
+	meta: PaginationMeta;
+};

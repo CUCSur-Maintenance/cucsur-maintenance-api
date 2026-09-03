@@ -1,7 +1,6 @@
 import {
 	Injectable,
 	UnauthorizedException,
-	ConflictException,
 	BadRequestException,
 	NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +10,8 @@ import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { Role, AccessCodeRole } from '@prisma/client';
+import { AuthResponse, ApiSuccessResponse } from './entities/auth.entity';
+import { ApiUser } from '../users/entities/user.entity';
 
 @Injectable()
 export class AuthService {
@@ -22,7 +23,7 @@ export class AuthService {
 		);
 	}
 
-	async login(dto: LoginDto) {
+	async login(dto: LoginDto): Promise<AuthResponse> {
 		const user = await this.prisma.user.findUnique({
 			where: { email: dto.email },
 			select: {
@@ -32,7 +33,7 @@ export class AuthService {
 				role: true,
 				isActive: true,
 				avatar: true,
-				specialty: true,
+				specialties: true,
 				department: {
 					select: {
 						id: true,
@@ -60,34 +61,40 @@ export class AuthService {
 			dto.password,
 			user.password,
 		);
+
 		if (!isPasswordValid) {
 			throw new UnauthorizedException(
 				'El correo electrónico o la contraseña son incorrectos.',
 			);
 		}
 
+		const { password, ...userWithoutPassword } = user;
+
 		const token = await new SignJWT({
 			id: user.id,
 			email: user.email,
 			role: user.role,
-			departmentId: user.department?.id,
+			departmentId: user.department?.id ?? null,
+			fullName: user.name,
 		})
 			.setProtectedHeader({ alg: 'HS256' })
 			.setIssuedAt()
-			.setExpirationTime('24h')
+			.setExpirationTime('7d')
 			.sign(this.secret);
 
-		const { password, ...userWithoutPassword } = user;
-
-		return { token, user: userWithoutPassword };
+		return {
+			token: token,
+			user: userWithoutPassword as ApiUser,
+		};
 	}
 
-	async register(dto: RegisterDto) {
+	async register(dto: RegisterDto): Promise<ApiSuccessResponse> {
 		const existingUser = await this.prisma.user.findUnique({
 			where: { email: dto.email },
 		});
+
 		if (existingUser) {
-			throw new ConflictException(
+			throw new BadRequestException(
 				'El correo electrónico ya está registrado.',
 			);
 		}
@@ -95,8 +102,7 @@ export class AuthService {
 		const hashedPassword = await bcrypt.hash(dto.password, 10);
 
 		if (dto.accessCode) {
-			// Flow 2: Registration using access code for DEPARTMENT_HEAD or TECHNICIAN
-			return this.prisma.$transaction(async (tx) => {
+			return await this.prisma.$transaction(async (tx) => {
 				const accessCode = await tx.accessCode.findUnique({
 					where: { code: dto.accessCode },
 				});
@@ -107,9 +113,9 @@ export class AuthService {
 					);
 				}
 
-				if (new Date() > new Date(accessCode.expiresAt)) {
+				if (new Date() > accessCode.expiresAt) {
 					throw new BadRequestException(
-						'El código de acceso ha vencido.',
+						'El código de acceso ha expirado.',
 					);
 				}
 
@@ -120,17 +126,17 @@ export class AuthService {
 				}
 
 				let role: Role;
-				let specialty: string | null = null;
+				let specialties: string[] = [];
 				let departmentId: string | null = null;
 
 				if (accessCode.role === AccessCodeRole.TECHNICIAN) {
 					role = Role.TECHNICIAN;
-					if (!dto.specialty) {
+					if (!dto.specialties || dto.specialties.length === 0) {
 						throw new BadRequestException(
-							'La especialidad es obligatoria para los técnicos.',
+							'Debe proporcionar al menos una especialidad para el técnico.',
 						);
 					}
-					specialty = dto.specialty;
+					specialties = dto.specialties;
 				} else if (accessCode.role === AccessCodeRole.DEPARTMENT_HEAD) {
 					role = Role.DEPARTMENT_HEAD;
 					departmentId = accessCode.departmentId;
@@ -147,7 +153,7 @@ export class AuthService {
 						email: dto.email,
 						password: hashedPassword,
 						role,
-						specialty,
+						specialties,
 						departmentId,
 						accessCodeId: accessCode.id,
 					},
@@ -173,8 +179,8 @@ export class AuthService {
 					});
 				}
 
-				const { password, ...userWithoutPassword } = user;
-				return userWithoutPassword;
+				const { password: _password, ..._userWithoutPassword } = user;
+				return { success: true };
 			});
 		} else {
 			// Flow 1: Conventional registration (defaults to MEMBER role)
@@ -221,8 +227,8 @@ export class AuthService {
 				},
 			});
 
-			const { password, ...userWithoutPassword } = user;
-			return userWithoutPassword;
+			const { password: _password, ..._userWithoutPassword } = user;
+			return { success: true };
 		}
 	}
 
@@ -262,7 +268,7 @@ export class AuthService {
 		try {
 			const { payload } = await jwtVerify(token, this.secret);
 			return payload;
-		} catch (error) {
+		} catch {
 			throw new Error('Token is invalid or expired');
 		}
 	}

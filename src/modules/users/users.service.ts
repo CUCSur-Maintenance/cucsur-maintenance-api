@@ -39,9 +39,12 @@ export class UsersService {
 			}
 		}
 
-		if (dto.role === Role.TECHNICIAN && !dto.specialty?.trim()) {
+		if (
+			dto.role === Role.TECHNICIAN &&
+			(!dto.specialties || dto.specialties.length === 0)
+		) {
 			throw new BadRequestException(
-				'La especialidad es obligatoria al crear un TÉCNICO',
+				'Debe proporcionar al menos una especialidad al crear un TÉCNICO',
 			);
 		}
 
@@ -74,10 +77,10 @@ export class UsersService {
 						password: hashedPassword,
 						role: dto.role,
 						departmentId: dto.departmentId ?? null,
-						specialty:
+						specialties:
 							dto.role === Role.TECHNICIAN
-								? (dto.specialty ?? null)
-								: null,
+								? (dto.specialties ?? [])
+								: [],
 					},
 					select: {
 						id: true,
@@ -194,7 +197,7 @@ export class UsersService {
 		}
 		if (departmentId) where.departmentId = departmentId;
 		if (isActive !== undefined) where.isActive = isActive;
-		if (specialty) where.specialty = specialty;
+		if (specialty) where.specialties = { has: specialty };
 
 		const [data, total] = await this.prisma.$transaction([
 			this.prisma.user.findMany({
@@ -208,7 +211,7 @@ export class UsersService {
 					role: true,
 					isActive: true,
 					avatar: true,
-					specialty: true,
+					specialties: true,
 					department: {
 						select: { id: true, name: true },
 					},
@@ -241,7 +244,7 @@ export class UsersService {
 				isActive: true,
 				avatar: true,
 				departmentId: true,
-				specialty: true,
+				specialties: true,
 				department: {
 					select: { id: true, name: true },
 				},
@@ -297,7 +300,7 @@ export class UsersService {
 					isActive: true,
 					avatar: true,
 					departmentId: true,
-					specialty: true,
+					specialties: true,
 					department: {
 						select: { id: true, name: true },
 					},
@@ -331,7 +334,7 @@ export class UsersService {
 				isActive: true,
 				avatar: true,
 				departmentId: true,
-				specialty: true,
+				specialties: true,
 				department: {
 					select: { id: true, name: true },
 				},
@@ -401,9 +404,9 @@ export class UsersService {
 		const oldRole = user.role;
 
 		if (newRole === Role.TECHNICIAN) {
-			if (!dto.specialty || dto.specialty.trim() === '') {
+			if (!dto.specialties || dto.specialties.length === 0) {
 				throw new BadRequestException(
-					'La especialidad es obligatoria al cambiar al rol de TÉCNICO',
+					'Debe proporcionar al menos una especialidad al cambiar al rol de TÉCNICO',
 				);
 			}
 		}
@@ -481,15 +484,15 @@ export class UsersService {
 				});
 			}
 
-			const updatedSpecialty =
-				newRole === Role.TECHNICIAN ? dto.specialty?.trim() : null;
+			const updatedSpecialties =
+				newRole === Role.TECHNICIAN ? (dto.specialties ?? []) : [];
 
 			// 3. Update user role and specialty
 			return await tx.user.update({
 				where: { id },
 				data: {
 					role: newRole,
-					specialty: updatedSpecialty,
+					specialties: updatedSpecialties,
 				},
 				select: {
 					id: true,
@@ -497,7 +500,7 @@ export class UsersService {
 					email: true,
 					role: true,
 					departmentId: true,
-					specialty: true,
+					specialties: true,
 				},
 			});
 		});
@@ -626,7 +629,7 @@ export class UsersService {
 			role: Role.TECHNICIAN,
 
 			...(filters.specialty && {
-				specialty: filters.specialty,
+				specialties: { has: filters.specialty },
 			}),
 
 			...(filters.search && {
@@ -645,7 +648,7 @@ export class UsersService {
 					id: true,
 					name: true,
 					email: true,
-					specialty: true,
+					specialties: true,
 					avatar: true,
 				},
 				orderBy: {
