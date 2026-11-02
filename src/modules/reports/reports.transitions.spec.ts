@@ -10,13 +10,27 @@ import {
 import { ActiveUser } from '@/interface/active-user.interface';
 import { unlink } from 'fs/promises';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 jest.mock('fs/promises', () => ({
 	unlink: jest.fn(),
+}));
+
+jest.mock('jose', () => ({
+	jwtVerify: jest.fn(),
 }));
 
 describe('ReportsService Transitions', () => {
 	let service: ReportsService;
 	let prisma: any;
+
+	const mockNotificationsService = {
+		create: jest.fn(),
+		createAndSend: jest.fn(),
+		createAndSendToRole: jest.fn(),
+		notifyRole: jest.fn(),
+		notifyDepartment: jest.fn(),
+	};
 
 	const mockPrisma = {
 		report: {
@@ -47,6 +61,10 @@ describe('ReportsService Transitions', () => {
 				{
 					provide: PrismaService,
 					useValue: mockPrisma,
+				},
+				{
+					provide: NotificationsService,
+					useValue: mockNotificationsService,
 				},
 			],
 		}).compile();

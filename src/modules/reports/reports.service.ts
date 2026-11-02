@@ -25,10 +25,14 @@ import { StatusCommentDto } from './dto/status-comment.dto';
 import * as path from 'path';
 import { unlink } from 'fs/promises';
 import * as ExcelJS from 'exceljs';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class ReportsService {
-	constructor(private prisma: PrismaService) {}
+	constructor(
+		private prisma: PrismaService,
+		private readonly notificationsService: NotificationsService,
+	) {}
 
 	async create(dto: CreateReportDto, creator: ActiveUser) {
 		if (!creator) {
@@ -918,7 +922,14 @@ export class ReportsService {
 		});
 
 		if (dto.requiresManagerAttention) {
-			console.log('Notificación enviada a MANAGER');
+			if (dto.requiresManagerAttention) {
+				const shortId = report.id.slice(0, 8).toUpperCase();
+				await this.notificationsService.createAndSendToRole(
+					Role.MANAGER,
+					`Nuevo comentario en el reporte #${shortId}: ${dto.comment}`,
+					report.id,
+				);
+			}
 		}
 
 		return { success: true };
@@ -949,7 +960,7 @@ export class ReportsService {
 			);
 		}
 
-		return this.prisma.$transaction(async (tx) => {
+		await this.prisma.$transaction(async (tx) => {
 			await tx.report.update({
 				where: { id },
 				data: {
@@ -966,11 +977,15 @@ export class ReportsService {
 					changedById: user.id,
 				},
 			});
-
-			// CREAR UN REGISTRO EN LA TABLA NOTIFICACIONES
-
-			return { success: true };
 		});
+
+		await this.notificationsService.createAndSend(
+			dto.assignedToId,
+			'¡Se te ha asignado un nuevo reporte!',
+			report.id,
+		);
+
+		return { success: true };
 	}
 
 	async reassign(id: string, dto: AssignReportDto, user: ActiveUser) {

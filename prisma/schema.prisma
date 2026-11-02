@@ -89,7 +89,8 @@ model User {
   // Historial de acciones sobre reportes
   statusHistory ReportStatusHistory[]
 
-  notifications Notification[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
 
   accessCodeId String?
   accessCode   AccessCode? @relation("UserAccessCode", fields: [accessCodeId], references: [id])
@@ -222,3 +223,19 @@ model Notification {
 
   @@map("notifications")
 }
+
+// Suscripciones de navegadores para Web Push
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
