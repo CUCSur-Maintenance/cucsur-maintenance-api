@@ -1,42 +1,23 @@
-import {
-	Controller,
-	Get,
-	Post,
-	Body,
-	Patch,
-	Param,
-	Delete,
-} from '@nestjs/common';
+import { Controller, Post, UseGuards } from '@nestjs/common';
+import { ApiOperation } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { AuthGuard } from '@/common/guards/auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
 import { SlaService } from './sla.service';
-import { CreateSlaDto } from './dto/create-sla.dto';
-import { UpdateSlaDto } from './dto/update-sla.dto';
 
 @Controller('sla')
+@UseGuards(AuthGuard, RolesGuard)
 export class SlaController {
 	constructor(private readonly slaService: SlaService) {}
 
-	@Post()
-	create(@Body() createSlaDto: CreateSlaDto) {
-		return this.slaService.create(createSlaDto);
-	}
-
-	@Get()
-	findAll() {
-		return this.slaService.findAll();
-	}
-
-	@Get(':id')
-	findOne(@Param('id') id: string) {
-		return this.slaService.findOne(+id);
-	}
-
-	@Patch(':id')
-	update(@Param('id') id: string, @Body() updateSlaDto: UpdateSlaDto) {
-		return this.slaService.update(+id, updateSlaDto);
-	}
-
-	@Delete(':id')
-	remove(@Param('id') id: string) {
-		return this.slaService.remove(+id);
+	@Post('run')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary: 'Ejecuta manualmente la escalación de reportes con SLA vencido',
+	})
+	async runEscalation() {
+		const escalatedCount = await this.slaService.escalateExpiredReports();
+		return { escalatedCount };
 	}
 }
