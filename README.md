@@ -2,7 +2,7 @@
   <img src="./logo.png" alt="CUCSur Reportes Logo" width="120" />
 </p>
 
-<h1>CUCSur Maintenance Mobile</h1>
+<h1>CUCSur Maintenance API</h1>
 
 <p>
   REST API, WebSocket notification gateway, and Web Push service for the <strong>University Maintenance & Service Reporting System</strong> at Centro Universitario de la Costa Sur (CUCSur).
