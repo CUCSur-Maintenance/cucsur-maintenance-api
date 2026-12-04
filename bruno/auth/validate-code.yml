@@ -1,0 +1,35 @@
+info:
+    name: validate-code
+    type: http
+    seq: 3
+
+http:
+    method: POST
+    url: '{{BASE_API}}/auth/validate-code'
+    body:
+        type: json
+        data: |-
+            {
+              "code": "ACCESS-CODE-123"
+            }
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+
+docs: |-
+    # Validate Access Code
+
+    Validates an invitation/access code before completing registration.
+
+    ## Request Body
+    ```json
+    {
+      "code": "string"
+    }
+    ```
+    - `code` (string, required): Access code to validate.

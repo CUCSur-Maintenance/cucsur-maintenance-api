@@ -1,0 +1,38 @@
+info:
+    name: login
+    type: http
+    seq: 1
+
+http:
+    method: POST
+    url: '{{BASE_API}}/auth/login'
+    body:
+        type: json
+        data: |-
+            {
+              "email": "admin@cucsur.udg.mx",
+              "password": "password123"
+            }
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+
+docs: |-
+    # Login
+
+    Authenticates an existing user and returns a JWT token along with the user profile.
+
+    ## Request Body
+    ```json
+    {
+      "email": "user@example.com",
+      "password": "string"
+    }
+    ```
+    - `email` (string, required): Valid user email address.
+    - `password` (string, required): User password.

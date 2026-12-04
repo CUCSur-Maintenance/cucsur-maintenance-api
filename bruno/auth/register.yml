@@ -1,0 +1,53 @@
+info:
+    name: register
+    type: http
+    seq: 2
+
+http:
+    method: POST
+    url: '{{BASE_API}}/auth/register'
+    body:
+        type: json
+        data: |-
+            {
+              "name": "Juan Perez",
+              "email": "juan.perez@cucsur.udg.mx",
+              "password": "password123",
+              "departmentId": "",
+              "enrollmentCode": "",
+              "accessCode": "",
+              "specialties": []
+            }
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+
+docs: |-
+    # Register
+
+    Registers a new user account.
+
+    ## Request Body
+    ```json
+    {
+      "name": "string",
+      "email": "user@example.com",
+      "password": "string (min 6 chars)",
+      "departmentId": "string (optional)",
+      "enrollmentCode": "string (optional)",
+      "accessCode": "string (optional)",
+      "specialties": ["string (optional, valid TECHNICIAN_SPECIALTIES)"]
+    }
+    ```
+    - `name` (string, required): Full name of the user.
+    - `email` (string, required): Valid email address.
+    - `password` (string, required): Password with at least 6 characters.
+    - `departmentId` (string, optional): Department ID.
+    - `enrollmentCode` (string, optional): Student/member enrollment code.
+    - `accessCode` (string, optional): Invitation/access code (for technician/admin roles).
+    - `specialties` (string[], optional): List of valid technician specialties.

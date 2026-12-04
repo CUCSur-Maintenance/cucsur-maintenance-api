@@ -1,0 +1,48 @@
+info:
+    name: reopen
+    type: http
+    seq: 1
+
+http:
+    method: PATCH
+    url: '{{BASE_API}}/reports/:id/reopen'
+    params:
+        - name: id
+          value: '{{REPORT_ID}}'
+          type: path
+    body:
+        type: json
+        data: |-
+            {
+              "comment": "La falla persiste en el equipo después de la revisión técnica."
+            }
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+
+docs: |-
+    # Reopen Report (`RESOLVED` -> `IN_PROGRESS`)
+
+    Allows a `MANAGER` to reject a technician's resolution evidence if the issue persists, transitioning the report from `RESOLVED` back to `IN_PROGRESS` with a mandatory comment recorded in `ReportStatusHistory` and notifying the assigned technician.
+
+    ## Authentication & Authorization
+    - Requires a valid JWT bearer token (`AuthGuard`).
+    - Restricted to `MANAGER` role (`RolesGuard`).
+
+    ## Path Parameters
+    - `id` (string): Report ID (must currently be in `RESOLVED` status).
+
+    ## Request Body (`ReopenReportDto`)
+    - `comment` (string, required, 5–500 chars): Mandatory reason for reopening the report.
+
+    ## Response
+    ```json
+    {
+      "success": true
+    }
+    ```

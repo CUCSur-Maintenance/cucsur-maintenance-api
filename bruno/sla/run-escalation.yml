@@ -1,0 +1,33 @@
+info:
+    name: run-escalation
+    type: http
+    seq: 1
+
+http:
+    method: POST
+    url: '{{BASE_API}}/sla/run'
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+
+docs: |-
+    # Run SLA Escalation (Test / Manual Trigger)
+
+    Manually triggers the batch SLA escalation job that transitions expired `PENDING_APPROVAL` reports (`slaDeadline <= now`) to `APPROVED` and records a system `ReportStatusHistory` entry (`changedById: null`).
+
+    ## Authentication & Authorization
+    - Requires a valid JWT bearer token (`AuthGuard`).
+    - Restricted to `MANAGER` role (`RolesGuard`).
+
+    ## Response
+    ```json
+    {
+      "escalatedCount": 2
+    }
+    ```
+    - `escalatedCount` (number): Total number of reports escalated in this run.

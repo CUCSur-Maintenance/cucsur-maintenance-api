@@ -360,4 +360,96 @@ describe('ReportsService Transitions', () => {
 			expect(result).toEqual({ success: true });
 		});
 	});
+
+	describe('reopen', () => {
+		const resolvedReport = {
+			...dummyReport,
+			status: ReportStatus.RESOLVED,
+			assignedToId: 'tech-id-1',
+		};
+
+		it('should throw NotFoundException if report does not exist', async () => {
+			prisma.report.findUnique.mockResolvedValue(null);
+
+			await expect(
+				service.reopen(
+					'non-existent',
+					{ comment: 'El problema persiste en el equipo.' },
+					{ id: 'manager-1', role: Role.MANAGER } as ActiveUser,
+				),
+			).rejects.toThrow(NotFoundException);
+		});
+
+		it('should throw BadRequestException if report status is not RESOLVED', async () => {
+			prisma.report.findUnique.mockResolvedValue({
+				...dummyReport,
+				status: ReportStatus.IN_PROGRESS,
+			});
+
+			await expect(
+				service.reopen(
+					'report-id-1',
+					{ comment: 'El problema persiste en el equipo.' },
+					{ id: 'manager-1', role: Role.MANAGER } as ActiveUser,
+				),
+			).rejects.toThrow(BadRequestException);
+		});
+
+		it('should throw ForbiddenException if user is not MANAGER', async () => {
+			prisma.report.findUnique.mockResolvedValue(resolvedReport);
+
+			await expect(
+				service.reopen(
+					'report-id-1',
+					{ comment: 'El problema persiste en el equipo.' },
+					{ id: 'tech-id-1', role: Role.TECHNICIAN } as ActiveUser,
+				),
+			).rejects.toThrow(ForbiddenException);
+		});
+
+		it('should throw BadRequestException if comment is missing or too short', async () => {
+			prisma.report.findUnique.mockResolvedValue(resolvedReport);
+
+			await expect(
+				service.reopen(
+					'report-id-1',
+					{ comment: '   ' },
+					{ id: 'manager-1', role: Role.MANAGER } as ActiveUser,
+				),
+			).rejects.toThrow(BadRequestException);
+		});
+
+		it('should transition RESOLVED to IN_PROGRESS, record history, and notify technician', async () => {
+			prisma.report.findUnique.mockResolvedValue(resolvedReport);
+			prisma.report.update.mockResolvedValue({
+				...resolvedReport,
+				status: ReportStatus.IN_PROGRESS,
+			});
+
+			const result = await service.reopen(
+				'report-id-1',
+				{ comment: '  La evidencia no corresponde al equipo reparado.  ' },
+				{ id: 'manager-1', role: Role.MANAGER } as ActiveUser,
+			);
+
+			expect(prisma.report.update).toHaveBeenCalledWith({
+				where: { id: 'report-id-1' },
+				data: { status: ReportStatus.IN_PROGRESS },
+			});
+			expect(prisma.reportStatusHistory.create).toHaveBeenCalledWith({
+				data: {
+					status: ReportStatus.IN_PROGRESS,
+					comment: 'La evidencia no corresponde al equipo reparado.',
+					reportId: 'report-id-1',
+					changedById: 'manager-1',
+				},
+			});
+			expect(mockNotificationsService.createAndSend).toHaveBeenCalledWith(
+				'tech-id-1',
+				expect.stringContaining('La evidencia no corresponde al equipo reparado.'),
+				'report-id-1',
+			);
+			expect(result).toEqual({ success: true });
+		});
+	});
 });

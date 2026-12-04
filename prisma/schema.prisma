@@ -155,6 +155,7 @@ model Report {
   notifications Notification[]
   workLogs      WorkLog[]
 
+  @@index([status, slaDeadline])
   @@map("reports")
 }
 
@@ -167,8 +168,8 @@ model ReportStatusHistory {
   reportId String
   report   Report @relation(fields: [reportId], references: [id])
 
-  changedById String
-  changedBy   User   @relation(fields: [changedById], references: [id])
+  changedById String?
+  changedBy   User?   @relation(fields: [changedById], references: [id])
 
   @@map("report_status_history")
 }

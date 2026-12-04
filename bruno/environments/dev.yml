@@ -1,0 +1,4 @@
+name: dev
+variables:
+  - name: BASE_API
+    value: http://localhost:4000/api
