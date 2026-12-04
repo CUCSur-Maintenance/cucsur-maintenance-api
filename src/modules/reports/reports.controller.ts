@@ -28,6 +28,7 @@ import type { ActiveUser } from '@/interface/active-user.interface';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
 import { AssignReportDto } from './dto/assign-report.dto';
 import { StatusCommentDto } from './dto/status-comment.dto';
+import { ReopenReportDto } from './dto/reopen-report.dto';
 
 @Controller('reports')
 @UseGuards(AuthGuard, RolesGuard)
@@ -204,6 +205,20 @@ export class ReportsController {
 		@GetUser() user: ActiveUser,
 	) {
 		return this.reportsService.close(id, dto, user);
+	}
+
+	@Patch(':id/reopen')
+	@Roles(Role.MANAGER)
+	@ApiOperation({
+		summary:
+			'Reabrir un reporte resuelto regresándolo a en progreso con motivo obligatorio',
+	})
+	reopen(
+		@Param('id') id: string,
+		@Body() dto: ReopenReportDto,
+		@GetUser() user: ActiveUser,
+	) {
+		return this.reportsService.reopen(id, dto, user);
 	}
 
 	@Patch(':id/cancel')

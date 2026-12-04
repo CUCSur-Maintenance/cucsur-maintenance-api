@@ -22,6 +22,7 @@ import { ActiveUser } from '@/interface/active-user.interface';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
 import { AssignReportDto } from './dto/assign-report.dto';
 import { StatusCommentDto } from './dto/status-comment.dto';
+import { ReopenReportDto } from './dto/reopen-report.dto';
 import * as path from 'path';
 import { unlink } from 'fs/promises';
 import * as ExcelJS from 'exceljs';
@@ -1158,6 +1159,62 @@ export class ReportsService {
 
 			return { success: true };
 		});
+	}
+
+	async reopen(id: string, dto: ReopenReportDto, user: ActiveUser) {
+		const report = await this.prisma.report.findUnique({
+			where: { id },
+		});
+
+		if (!report) {
+			throw new NotFoundException('Reporte no encontrado');
+		}
+
+		if (report.status !== ReportStatus.RESOLVED) {
+			throw new BadRequestException(
+				'El reporte debe estar en estado RESUELTO para poder reabrirse.',
+			);
+		}
+
+		if (user.role !== Role.MANAGER) {
+			throw new ForbiddenException(
+				'No tienes permisos para reabrir este reporte.',
+			);
+		}
+
+		const comment = dto?.comment?.trim();
+		if (!comment || comment.length < 5 || comment.length > 500) {
+			throw new BadRequestException(
+				'El motivo de la reapertura es obligatorio y debe tener entre 5 y 500 caracteres.',
+			);
+		}
+
+		await this.prisma.$transaction(async (tx) => {
+			await tx.report.update({
+				where: { id },
+				data: { status: ReportStatus.IN_PROGRESS },
+			});
+
+			await tx.reportStatusHistory.create({
+				data: {
+					status: ReportStatus.IN_PROGRESS,
+					comment,
+					reportId: id,
+					changedById: user.id,
+				},
+			});
+		});
+
+		if (report.assignedToId) {
+			const shortId = report.id.slice(0, 8).toUpperCase();
+			await this.notificationsService.createAndSend(
+				report.assignedToId,
+				`El reporte #${shortId} fue reabierto: ${comment}`,
+				report.id,
+			);
+		}
+
+		return { success: true };
 	}
 
 	async cancel(id: string, dto: StatusCommentDto, user: ActiveUser) {
