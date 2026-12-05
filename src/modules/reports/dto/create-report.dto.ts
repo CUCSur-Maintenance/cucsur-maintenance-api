@@ -6,18 +6,48 @@ import {
 	IsOptional,
 	IsString,
 	IsArray,
-	ValidateIf,
 	IsBoolean,
 	IsIn,
+	Validate,
+	ValidatorConstraint,
+	ValidatorConstraintInterface,
+	ValidationArguments,
 } from 'class-validator';
 import {
 	Campus,
 	CAMPUSES,
-	FaultType,
-	FAULT_TYPES,
-	ServiceType,
-	SERVICE_TYPES,
+	FAULT_CATEGORIES,
+	REPORT_CATEGORIES,
+	SERVICE_CATEGORIES,
 } from '@/common/constants/domain.constants';
+
+@ValidatorConstraint({ name: 'isCategoryValidForReportType', async: false })
+export class IsCategoryValidForReportType
+	implements ValidatorConstraintInterface
+{
+	validate(category: unknown, args: ValidationArguments): boolean {
+		if (typeof category !== 'string') return false;
+		const obj = args.object as CreateReportDto;
+		if (obj.type === ReportType.FAULT) {
+			return (FAULT_CATEGORIES as readonly string[]).includes(category);
+		}
+		if (obj.type === ReportType.SERVICE_REQUEST) {
+			return (SERVICE_CATEGORIES as readonly string[]).includes(category);
+		}
+		return false;
+	}
+
+	defaultMessage(args: ValidationArguments): string {
+		const obj = args.object as CreateReportDto;
+		if (obj.type === ReportType.FAULT) {
+			return `category debe ser una categoría de falla válida (${FAULT_CATEGORIES.join(', ')})`;
+		}
+		if (obj.type === ReportType.SERVICE_REQUEST) {
+			return `category debe ser una categoría de servicio válida (${SERVICE_CATEGORIES.join(', ')})`;
+		}
+		return 'category no es válida para el tipo de reporte';
+	}
+}
 
 export class CreateReportDto {
 	@ApiProperty({ example: 'FAULT', enum: ReportType })
@@ -26,12 +56,23 @@ export class CreateReportDto {
 	type: ReportType;
 
 	@ApiProperty({
-		example: 'Fuga de Agua',
-		description: 'Subcategoría o concepto específico del reporte',
+		example: 'PLUMBING',
+		enum: REPORT_CATEGORIES,
+		description:
+			'Categoría del reporte (FaultCategory si type es FAULT, ServiceCategory si type es SERVICE_REQUEST)',
+	})
+	@IsString()
+	@IsNotEmpty({ message: 'category es requerido' })
+	@Validate(IsCategoryValidForReportType)
+	category: string;
+
+	@ApiProperty({
+		example: 'Fuga de agua',
+		description: 'Asunto o detalle específico del reporte',
 	})
 	@IsString()
 	@IsNotEmpty()
-	subcategory: string;
+	subject: string;
 
 	@ApiProperty({
 		example: 'CUCSUR_AUTLAN',
@@ -100,28 +141,4 @@ export class CreateReportDto {
 	@IsBoolean()
 	@IsOptional()
 	autoAssign?: boolean;
-
-	@ApiProperty({
-		example: 'PLUMBING',
-		enum: FaultType,
-		required: false,
-		description: 'Obligatorio solo si type es FAULT',
-	})
-	@ValidateIf((o) => o.type === ReportType.FAULT)
-	@IsIn(FAULT_TYPES)
-	@IsNotEmpty({ message: 'faultType es requerido cuando el tipo es FAULT' })
-	faultType?: string;
-
-	@ApiProperty({
-		example: 'WATER',
-		enum: ServiceType,
-		required: false,
-		description: 'Obligatorio solo si type es SERVICE_REQUEST',
-	})
-	@ValidateIf((o) => o.type === ReportType.SERVICE_REQUEST)
-	@IsIn(SERVICE_TYPES)
-	@IsNotEmpty({
-		message: 'serviceType es requerido cuando el tipo es SERVICE_REQUEST',
-	})
-	serviceType?: string;
 }

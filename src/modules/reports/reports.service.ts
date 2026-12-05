@@ -16,7 +16,7 @@ import {
 	Priority,
 	ImpactLevel,
 } from '@prisma/client';
-import { getMatchingFaultTypes } from '@/common/constants/domain.constants';
+import { getMatchingCategories } from '@/common/constants/domain.constants';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
@@ -97,19 +97,14 @@ export class ReportsService {
 			const report = await tx.report.create({
 				data: {
 					type: dto.type,
-					subcategory: dto.subcategory,
+					category: dto.category,
+					subject: dto.subject,
 					sede: dto.sede,
 					location: dto.location,
 					description: dto.description,
 					evidenceUrls: dto.evidenceUrls || [],
 					impact: dto.impact || ImpactLevel.LOW,
 					priority: finalPriority,
-					faultType:
-						dto.type === ReportType.FAULT ? dto.faultType : null,
-					serviceType:
-						dto.type === ReportType.SERVICE_REQUEST
-							? dto.serviceType
-							: null,
 					status: initialStatus,
 					slaDeadline,
 					createdById: creator.id,
@@ -210,7 +205,7 @@ export class ReportsService {
 				where: { id: user.id },
 				select: { specialties: true },
 			});
-			const matchingFaultTypes = getMatchingFaultTypes(
+			const matchingCategories = getMatchingCategories(
 				dbUser?.specialties ?? [],
 			);
 
@@ -224,7 +219,7 @@ export class ReportsService {
 								{
 									assignedToId: null,
 									status: ReportStatus.APPROVED,
-									faultType: { in: matchingFaultTypes },
+									category: { in: matchingCategories },
 								},
 							]
 						: []),
@@ -246,8 +241,8 @@ export class ReportsService {
 										{
 											assignedToId: null,
 											status: ReportStatus.APPROVED,
-											faultType: {
-												in: matchingFaultTypes,
+											category: {
+												in: matchingCategories,
 											},
 										},
 									]
@@ -469,7 +464,8 @@ export class ReportsService {
 		worksheet.columns = [
 			{ header: 'ID', key: 'id', width: 12 },
 			{ header: 'Tipo', key: 'type', width: 20 },
-			{ header: 'Subcategoría', key: 'subcategory', width: 25 },
+			{ header: 'Categoría', key: 'category', width: 20 },
+			{ header: 'Asunto', key: 'subject', width: 25 },
 			{ header: 'Sede', key: 'sede', width: 22 },
 			{ header: 'Ubicación', key: 'location', width: 30 },
 			{ header: 'Descripción', key: 'description', width: 40 },
@@ -493,7 +489,8 @@ export class ReportsService {
 			reports.map((r) => ({
 				id: r.id.slice(0, 8),
 				type: r.type,
-				subcategory: r.subcategory,
+				category: r.category,
+				subject: r.subject,
 				sede: r.sede,
 				location: r.location,
 				description: r.description,
@@ -522,8 +519,7 @@ export class ReportsService {
 			status,
 			priority,
 			impact,
-			faultType,
-			serviceType,
+			category,
 			sede,
 			departmentId,
 			assignedToId,
@@ -537,7 +533,7 @@ export class ReportsService {
 		if (search) {
 			conditions.push({
 				OR: [
-					{ subcategory: { contains: search, mode: 'insensitive' } },
+					{ subject: { contains: search, mode: 'insensitive' } },
 					{ location: { contains: search, mode: 'insensitive' } },
 					{
 						createdBy: {
@@ -566,8 +562,7 @@ export class ReportsService {
 		}
 		if (priority) conditions.push({ priority });
 		if (impact) conditions.push({ impact });
-		if (faultType) conditions.push({ faultType });
-		if (serviceType) conditions.push({ serviceType });
+		if (category) conditions.push({ category });
 		if (sede) conditions.push({ sede });
 		if (departmentId) conditions.push({ departmentId });
 		if (assignedToId) conditions.push({ assignedToId });
@@ -604,7 +599,7 @@ export class ReportsService {
 					where: { id: user.id },
 					select: { specialties: true },
 				});
-				const matchingFaultTypes = getMatchingFaultTypes(
+				const matchingCategories = getMatchingCategories(
 					dbUser?.specialties ?? [],
 				);
 
@@ -615,7 +610,8 @@ export class ReportsService {
 						{
 							assignedToId: null,
 							status: ReportStatus.APPROVED,
-							faultType: { in: matchingFaultTypes },
+							type: ReportType.FAULT,
+							category: { in: matchingCategories },
 						},
 					],
 				});
@@ -761,13 +757,13 @@ export class ReportsService {
 					where: { id: user.id },
 					select: { specialties: true },
 				});
-				const matchingFaultTypes = getMatchingFaultTypes(
+				const matchingCategories = getMatchingCategories(
 					dbUser?.specialties ?? [],
 				);
 
 				hasAccess =
-					!!report.faultType &&
-					matchingFaultTypes.includes(report.faultType);
+					report.type === ReportType.FAULT &&
+					matchingCategories.includes(report.category);
 				break;
 			}
 		}

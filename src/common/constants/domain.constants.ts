@@ -1,4 +1,4 @@
-export const FaultType = {
+export const FaultCategory = {
 	ELECTRICAL: 'ELECTRICAL',
 	PLUMBING: 'PLUMBING',
 	AC: 'AC',
@@ -6,17 +6,24 @@ export const FaultType = {
 	FURNITURE: 'FURNITURE',
 	OTHER: 'OTHER',
 } as const;
-export type FaultType = (typeof FaultType)[keyof typeof FaultType];
-export const FAULT_TYPES = Object.values(FaultType);
+export type FaultCategory = (typeof FaultCategory)[keyof typeof FaultCategory];
+export const FAULT_CATEGORIES = Object.values(FaultCategory);
 
-export const ServiceType = {
+export const ServiceCategory = {
 	WATER: 'WATER',
 	CLEANING: 'CLEANING',
 	SUPPLIES: 'SUPPLIES',
 	FURNITURE_LOAN: 'FURNITURE_LOAN',
 } as const;
-export type ServiceType = (typeof ServiceType)[keyof typeof ServiceType];
-export const SERVICE_TYPES = Object.values(ServiceType);
+export type ServiceCategory =
+	(typeof ServiceCategory)[keyof typeof ServiceCategory];
+export const SERVICE_CATEGORIES = Object.values(ServiceCategory);
+
+export type ReportCategory = FaultCategory | ServiceCategory;
+export const REPORT_CATEGORIES: readonly ReportCategory[] = [
+	...FAULT_CATEGORIES,
+	...SERVICE_CATEGORIES,
+];
 
 export const TechnicianSpecialty = {
 	ELECTRICAL: 'ELECTRICAL',
@@ -31,26 +38,26 @@ export type TechnicianSpecialty =
 	(typeof TechnicianSpecialty)[keyof typeof TechnicianSpecialty];
 export const TECHNICIAN_SPECIALTIES = Object.values(TechnicianSpecialty);
 
-export const SPECIALTY_TO_FAULT_TYPES: Record<
+export const SPECIALTY_TO_CATEGORIES: Record<
 	TechnicianSpecialty,
-	readonly FaultType[]
+	readonly FaultCategory[]
 > = {
-	[TechnicianSpecialty.ELECTRICAL]: [FaultType.ELECTRICAL],
-	[TechnicianSpecialty.PLUMBING]: [FaultType.PLUMBING],
-	[TechnicianSpecialty.HVAC]: [FaultType.AC],
-	[TechnicianSpecialty.COMPUTER]: [FaultType.COMPUTER],
+	[TechnicianSpecialty.ELECTRICAL]: [FaultCategory.ELECTRICAL],
+	[TechnicianSpecialty.PLUMBING]: [FaultCategory.PLUMBING],
+	[TechnicianSpecialty.HVAC]: [FaultCategory.AC],
+	[TechnicianSpecialty.COMPUTER]: [FaultCategory.COMPUTER],
 	[TechnicianSpecialty.CLEANING]: [],
 	[TechnicianSpecialty.GARDENING]: [],
-	[TechnicianSpecialty.GENERAL]: FAULT_TYPES,
+	[TechnicianSpecialty.GENERAL]: FAULT_CATEGORIES,
 };
 
-export function getMatchingFaultTypes(specialties: string[] = []): string[] {
+export function getMatchingCategories(specialties: string[] = []): string[] {
 	const matching = new Set<string>();
 	for (const spec of specialties) {
-		const faults = SPECIALTY_TO_FAULT_TYPES[spec as TechnicianSpecialty];
-		if (faults) {
-			for (const fault of faults) {
-				matching.add(fault);
+		const categories = SPECIALTY_TO_CATEGORIES[spec as TechnicianSpecialty];
+		if (categories) {
+			for (const category of categories) {
+				matching.add(category);
 			}
 		}
 	}

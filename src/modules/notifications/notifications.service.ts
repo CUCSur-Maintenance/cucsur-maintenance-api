@@ -121,9 +121,9 @@ export class NotificationsService implements OnModuleInit {
 					report: {
 						select: {
 							id: true,
-							faultType: true,
-							serviceType: true,
-							subcategory: true,
+							type: true,
+							category: true,
+							subject: true,
 						},
 					},
 				},
