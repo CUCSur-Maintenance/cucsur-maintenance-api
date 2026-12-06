@@ -17,16 +17,13 @@ import {
 import {
 	Campus,
 	CAMPUSES,
-	FaultType,
-	FAULT_TYPES,
-	ServiceType,
-	SERVICE_TYPES,
+	REPORT_CATEGORIES,
 } from '@/common/constants/domain.constants';
 
 export class ReportFiltersDto extends PaginationDto {
 	@ApiPropertyOptional({
 		description:
-			'Término de búsqueda para subcategoría, ubicación, creador, técnico o departamento',
+			'Término de búsqueda para asunto, ubicación, creador, técnico o departamento',
 	})
 	@IsOptional()
 	@IsString()
@@ -59,20 +56,12 @@ export class ReportFiltersDto extends PaginationDto {
 	impact?: ImpactLevel;
 
 	@ApiPropertyOptional({
-		enum: FaultType,
-		description: 'Filtrar por tipo de falla',
+		enum: REPORT_CATEGORIES,
+		description: 'Filtrar por categoría de falla o servicio',
 	})
 	@IsOptional()
-	@IsIn(FAULT_TYPES)
-	faultType?: string;
-
-	@ApiPropertyOptional({
-		enum: ServiceType,
-		description: 'Filtrar por tipo de servicio',
-	})
-	@IsOptional()
-	@IsIn(SERVICE_TYPES)
-	serviceType?: string;
+	@IsIn(REPORT_CATEGORIES)
+	category?: string;
 
 	@ApiPropertyOptional({ enum: Campus, description: 'Filtrar por sede' })
 	@IsOptional()

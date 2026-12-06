@@ -124,7 +124,8 @@ model Department {
 model Report {
   id           String     @id @default(cuid())
   type         ReportType
-  subcategory  String
+  category     String
+  subject      String
   sede         String
   location     String
   description  String
@@ -133,9 +134,6 @@ model Report {
   status   ReportStatus @default(PENDING_APPROVAL)
   priority Priority     @default(NORMAL)
   impact   ImpactLevel  @default(LOW)
-
-  faultType   String?
-  serviceType String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -156,6 +154,7 @@ model Report {
   workLogs      WorkLog[]
 
   @@index([status, slaDeadline])
+  @@index([type, category])
   @@map("reports")
 }
 
