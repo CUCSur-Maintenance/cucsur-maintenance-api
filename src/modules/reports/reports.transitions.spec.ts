@@ -38,6 +38,10 @@ describe('ReportsService Transitions', () => {
 			update: jest.fn(),
 			delete: jest.fn(),
 		},
+		department: {
+			findMany: jest.fn(),
+			findUnique: jest.fn(),
+		},
 		reportStatusHistory: {
 			create: jest.fn(),
 			deleteMany: jest.fn(),
@@ -125,8 +129,11 @@ describe('ReportsService Transitions', () => {
 			).rejects.toThrow(ForbiddenException);
 		});
 
-		it('should throw ForbiddenException if user belongs to a different department', async () => {
+		it('should throw ForbiddenException if user does not head the report department', async () => {
 			prisma.report.findUnique.mockResolvedValue(dummyReport);
+			prisma.department.findMany.mockResolvedValue([
+				{ id: 'different-dept' },
+			]);
 
 			await expect(
 				service.approve('report-id-1', { comment: 'ok' }, {
@@ -137,8 +144,12 @@ describe('ReportsService Transitions', () => {
 			).rejects.toThrow(ForbiddenException);
 		});
 
-		it('should update status and create status history on successful approval', async () => {
+		it('should update status and create status history on successful approval across any headed department', async () => {
 			prisma.report.findUnique.mockResolvedValue(dummyReport);
+			prisma.department.findMany.mockResolvedValue([
+				{ id: 'other-dept' },
+				{ id: 'dept-id-1' },
+			]);
 			prisma.report.update.mockResolvedValue({
 				...dummyReport,
 				status: ReportStatus.APPROVED,
@@ -150,7 +161,7 @@ describe('ReportsService Transitions', () => {
 				{
 					id: 'user-1',
 					role: Role.DEPARTMENT_HEAD,
-					departmentId: 'dept-id-1',
+					departmentId: 'other-dept',
 				} as ActiveUser,
 			);
 
@@ -183,8 +194,11 @@ describe('ReportsService Transitions', () => {
 			).rejects.toThrow(NotFoundException);
 		});
 
-		it('should reject pending approval report if user is department head of the same department', async () => {
+		it('should reject pending approval report if user is department head of the report department', async () => {
 			prisma.report.findUnique.mockResolvedValue(dummyReport);
+			prisma.department.findMany.mockResolvedValue([
+				{ id: 'dept-id-1' },
+			]);
 			prisma.report.update.mockResolvedValue({
 				...dummyReport,
 				status: ReportStatus.REJECTED,
@@ -271,6 +285,9 @@ describe('ReportsService Transitions', () => {
 				...dummyReport,
 				status: ReportStatus.APPROVED,
 			});
+			prisma.department.findMany.mockResolvedValue([
+				{ id: 'different-dept' },
+			]);
 
 			await expect(
 				service.reject(

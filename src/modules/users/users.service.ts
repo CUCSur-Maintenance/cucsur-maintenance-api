@@ -17,6 +17,11 @@ import { TechnicianFiltersDto } from './dto/technician-filters.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
 import { randomBytes } from 'crypto';
+import {
+	downgradeHeadIfNoRemainingDepartments,
+	getHeadedDepartmentIds,
+	resolveHeadScopedDepartmentIds,
+} from '@/common/utils/department-scope.util';
 
 @Injectable()
 export class UsersService {
@@ -24,17 +29,18 @@ export class UsersService {
 
 	async create(dto: CreateUserDto, requester: ActiveUser) {
 		if (requester.role === Role.DEPARTMENT_HEAD) {
-			if (!requester.departmentId) {
+			const headedIds = await getHeadedDepartmentIds(
+				this.prisma,
+				requester.id,
+			);
+			if (headedIds.length === 0) {
 				throw new ForbiddenException(
 					'No tiene un departamento asignado para crear usuarios.',
 				);
 			}
-			if (
-				!dto.departmentId ||
-				dto.departmentId !== requester.departmentId
-			) {
+			if (!dto.departmentId || !headedIds.includes(dto.departmentId)) {
 				throw new ForbiddenException(
-					'Solo puede crear usuarios dentro de su propio departamento.',
+					'Solo puede crear usuarios dentro de los departamentos que coordina.',
 				);
 			}
 		}
@@ -96,10 +102,11 @@ export class UsersService {
 						targetDept?.headUserId &&
 						targetDept.headUserId !== user.id
 					) {
-						await tx.user.update({
-							where: { id: targetDept.headUserId },
-							data: { role: Role.MEMBER },
-						});
+						await downgradeHeadIfNoRemainingDepartments(
+							tx,
+							targetDept.headUserId,
+							dto.departmentId,
+						);
 					}
 
 					await tx.department.update({
@@ -123,11 +130,19 @@ export class UsersService {
 		}
 	}
 
-	async getStats(user: ActiveUser) {
-		const where =
-			user.role === Role.DEPARTMENT_HEAD
-				? { departmentId: user.departmentId ?? undefined }
-				: {};
+	async getStats(user: ActiveUser, departmentId?: string) {
+		let where: Prisma.UserWhereInput = {};
+
+		if (user.role === Role.DEPARTMENT_HEAD) {
+			const headedIds = await resolveHeadScopedDepartmentIds(
+				this.prisma,
+				user.id,
+				departmentId,
+			);
+			where = { departmentId: { in: headedIds } };
+		} else if (departmentId) {
+			where = { departmentId };
+		}
 
 		const [
 			total,
@@ -160,8 +175,14 @@ export class UsersService {
 	}
 
 	async findAll(user: ActiveUser, filters: UserFiltersDto) {
+		let scopedDepartmentIds: string[] | undefined;
+
 		if (user.role === Role.DEPARTMENT_HEAD) {
-			filters.departmentId = user.departmentId || 'non-existent-id';
+			scopedDepartmentIds = await resolveHeadScopedDepartmentIds(
+				this.prisma,
+				user.id,
+				filters.departmentId,
+			);
 		} else if (user.role !== Role.MANAGER) {
 			throw new ForbiddenException(
 				'No tiene permisos para listar usuarios.',
@@ -195,7 +216,11 @@ export class UsersService {
 				where.role = role;
 			}
 		}
-		if (departmentId) where.departmentId = departmentId;
+		if (scopedDepartmentIds !== undefined) {
+			where.departmentId = { in: scopedDepartmentIds };
+		} else if (departmentId) {
+			where.departmentId = departmentId;
+		}
 		if (isActive !== undefined) where.isActive = isActive;
 		if (specialty) where.specialties = { has: specialty };
 
@@ -214,6 +239,10 @@ export class UsersService {
 					specialties: true,
 					department: {
 						select: { id: true, name: true },
+					},
+					headedDepartments: {
+						select: { id: true, name: true },
+						orderBy: { name: 'asc' },
 					},
 				},
 				orderBy: { name: 'asc' },
@@ -248,6 +277,10 @@ export class UsersService {
 				department: {
 					select: { id: true, name: true },
 				},
+				headedDepartments: {
+					select: { id: true, name: true },
+					orderBy: { name: 'asc' },
+				},
 				createdAt: true,
 			},
 		});
@@ -261,15 +294,11 @@ export class UsersService {
 			} else if (requester.id === user.id) {
 				// Anyone can view their own profile
 			} else if (requester.role === Role.DEPARTMENT_HEAD) {
-				// Department head can only view users in their own department
-				if (
-					!requester.departmentId ||
-					user.departmentId !== requester.departmentId
-				) {
-					throw new ForbiddenException(
-						'No tiene permisos para ver este perfil.',
-					);
-				}
+				await this.ensureHeadCanManageDepartment(
+					requester.id,
+					user.departmentId,
+					'No tiene permisos para ver este perfil.',
+				);
 			} else {
 				// Members/Technicians cannot view other profiles
 				throw new ForbiddenException(
@@ -303,6 +332,10 @@ export class UsersService {
 					specialties: true,
 					department: {
 						select: { id: true, name: true },
+					},
+					headedDepartments: {
+						select: { id: true, name: true },
+						orderBy: { name: 'asc' },
 					},
 					createdAt: true,
 				},
@@ -338,6 +371,10 @@ export class UsersService {
 				department: {
 					select: { id: true, name: true },
 				},
+				headedDepartments: {
+					select: { id: true, name: true },
+					orderBy: { name: 'asc' },
+				},
 				createdAt: true,
 			},
 		});
@@ -354,15 +391,11 @@ export class UsersService {
 			if (requester.role === Role.MANAGER) {
 				// Manager can edit any user
 			} else if (requester.role === Role.DEPARTMENT_HEAD) {
-				// Department head can only edit users in their own department
-				if (
-					!requester.departmentId ||
-					user.departmentId !== requester.departmentId
-				) {
-					throw new ForbiddenException(
-						'No tiene permisos para editar este usuario.',
-					);
-				}
+				await this.ensureHeadCanManageDepartment(
+					requester.id,
+					user.departmentId,
+					'No tiene permisos para editar este usuario.',
+				);
 			} else {
 				throw new ForbiddenException(
 					'No tiene permisos para editar este usuario.',
@@ -393,7 +426,7 @@ export class UsersService {
 	async changeRole(id: string, dto: ChangeRoleDto) {
 		const user = await this.prisma.user.findUnique({
 			where: { id },
-			include: { headOfDepartment: true },
+			include: { headedDepartments: { select: { id: true } } },
 		});
 
 		if (!user) {
@@ -425,9 +458,9 @@ export class UsersService {
 				oldRole === Role.DEPARTMENT_HEAD &&
 				newRole !== Role.DEPARTMENT_HEAD
 			) {
-				if (user.headOfDepartment) {
-					await tx.department.update({
-						where: { id: user.headOfDepartment.id },
+				if ((user.headedDepartments?.length ?? 0) > 0) {
+					await tx.department.updateMany({
+						where: { headUserId: id },
 						data: { headUserId: null },
 					});
 				}
@@ -471,11 +504,11 @@ export class UsersService {
 				});
 
 				if (currentDept?.headUserId && currentDept.headUserId !== id) {
-					// Downgrade old department head to MEMBER
-					await tx.user.update({
-						where: { id: currentDept.headUserId },
-						data: { role: Role.MEMBER },
-					});
+					await downgradeHeadIfNoRemainingDepartments(
+						tx,
+						currentDept.headUserId,
+						user.departmentId,
+					);
 				}
 
 				await tx.department.update({
@@ -507,14 +540,7 @@ export class UsersService {
 	}
 
 	async assignDepartment(id: string, departmentId: string | null) {
-		const user = await this.prisma.user.findUnique({
-			where: { id },
-			include: { headOfDepartment: true },
-		});
-
-		if (!user) {
-			throw new NotFoundException('El usuario especificado no existe');
-		}
+		await this.ensureUserExists(id);
 
 		if (departmentId) {
 			const deptExists = await this.prisma.department.findUnique({
@@ -527,45 +553,17 @@ export class UsersService {
 			}
 		}
 
-		return await this.prisma.$transaction(async (tx) => {
-			if (user.role === Role.DEPARTMENT_HEAD) {
-				if (
-					user.headOfDepartment &&
-					user.headOfDepartment.id !== departmentId
-				) {
-					await tx.department.update({
-						where: { id: user.headOfDepartment.id },
-						data: { headUserId: null },
-					});
-				}
-
-				if (departmentId) {
-					const targetDept = await tx.department.findUnique({
-						where: { id: departmentId },
-					});
-
-					if (
-						targetDept?.headUserId &&
-						targetDept.headUserId !== id
-					) {
-						await tx.user.update({
-							where: { id: targetDept.headUserId },
-							data: { role: Role.MEMBER },
-						});
-					}
-
-					await tx.department.update({
-						where: { id: departmentId },
-						data: { headUserId: id },
-					});
-				}
-			}
-
-			return await tx.user.update({
-				where: { id },
-				data: { departmentId },
-				include: { department: true },
-			});
+		// Membership (`user.departmentId`) is decoupled from leadership (`Department.headUserId`).
+		return await this.prisma.user.update({
+			where: { id },
+			data: { departmentId },
+			include: {
+				department: true,
+				headedDepartments: {
+					select: { id: true, name: true },
+					orderBy: { name: 'asc' },
+				},
+			},
 		});
 	}
 
@@ -577,12 +575,10 @@ export class UsersService {
 			select: { departmentId: true },
 		});
 
-		if (
-			requester.role !== Role.MANAGER &&
-			(!requester.departmentId ||
-				user?.departmentId !== requester.departmentId)
-		) {
-			throw new ForbiddenException(
+		if (requester.role !== Role.MANAGER) {
+			await this.ensureHeadCanManageDepartment(
+				requester.id,
+				user?.departmentId,
 				'No tiene permisos para desactivar este usuario.',
 			);
 		}
@@ -602,12 +598,10 @@ export class UsersService {
 			select: { departmentId: true },
 		});
 
-		if (
-			requester.role !== Role.MANAGER &&
-			(!requester.departmentId ||
-				user?.departmentId !== requester.departmentId)
-		) {
-			throw new ForbiddenException(
+		if (requester.role !== Role.MANAGER) {
+			await this.ensureHeadCanManageDepartment(
+				requester.id,
+				user?.departmentId,
 				'No tiene permisos para activar este usuario.',
 			);
 		}
@@ -677,5 +671,19 @@ export class UsersService {
 		if (!user)
 			throw new NotFoundException(`Usuario con ID ${id} no encontrado`);
 		return user;
+	}
+
+	private async ensureHeadCanManageDepartment(
+		headUserId: string,
+		targetDepartmentId: string | null | undefined,
+		forbiddenMessage: string,
+	) {
+		if (!targetDepartmentId) {
+			throw new ForbiddenException(forbiddenMessage);
+		}
+		const headedIds = await getHeadedDepartmentIds(this.prisma, headUserId);
+		if (!headedIds.includes(targetDepartmentId)) {
+			throw new ForbiddenException(forbiddenMessage);
+		}
 	}
 }

@@ -62,8 +62,11 @@ export class UsersController {
 	@Get('stats')
 	@UseGuards(RolesGuard)
 	@Roles(Role.MANAGER, Role.DEPARTMENT_HEAD)
-	getStats(@GetUser() user: ActiveUser) {
-		return this.usersService.getStats(user);
+	getStats(
+		@GetUser() user: ActiveUser,
+		@Query('departmentId') departmentId?: string,
+	) {
+		return this.usersService.getStats(user, departmentId);
 	}
 
 	@Get('technician/list')

@@ -8,9 +8,13 @@ import {
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { PrismaService } from '@/prisma/prisma.service';
-import { Role, Prisma } from '@prisma/client';
+import { Role, Prisma, ReportStatus } from '@prisma/client';
 import { DepartmentFiltersDto } from './dto/department-filters.dto';
 import { ActiveUser } from '@/interface/active-user.interface';
+import {
+	downgradeHeadIfNoRemainingDepartments,
+	getHeadedDepartmentIds,
+} from '@/common/utils/department-scope.util';
 import {
 	ApiDepartment,
 	ApiDepartmentsListResponse,
@@ -82,7 +86,7 @@ export class DepartmentsService {
 						where: { id: dto.headUserId },
 						data: {
 							role: newRole,
-							departmentId: dept.id,
+							...(user?.departmentId ? {} : { departmentId: dept.id }),
 						},
 					});
 				}
@@ -324,13 +328,77 @@ export class DepartmentsService {
 		});
 	}
 
+	async findMyDepartments(requester: ActiveUser): Promise<ApiDepartment[]> {
+		const departments = await this.prisma.department.findMany({
+			where: { headUserId: requester.id },
+			include: {
+				head: {
+					select: {
+						id: true,
+						name: true,
+						email: true,
+						role: true,
+						avatar: true,
+					},
+				},
+				_count: {
+					select: { members: true, reports: true },
+				},
+			},
+			orderBy: { name: 'asc' },
+		});
+
+		if (departments.length === 0) {
+			return [];
+		}
+
+		const pendingGroups = await this.prisma.report.groupBy({
+			by: ['departmentId'],
+			where: {
+				departmentId: { in: departments.map((d) => d.id) },
+				status: ReportStatus.PENDING_APPROVAL,
+			},
+			_count: { id: true },
+		});
+
+		const pendingByDept = new Map(
+			pendingGroups.map((group) => [group.departmentId, group._count.id]),
+		);
+
+		return departments.map((department) => ({
+			id: department.id,
+			name: department.name,
+			isPublic: department.isPublic,
+			enrollmentCode: department.enrollmentCode,
+			bannerId: department.bannerId,
+			createdAt: department.createdAt.toISOString(),
+			requiresApproval: department.requiresApproval,
+			head: department.head
+				? {
+						id: department.head.id,
+						name: department.head.name,
+						email: department.head.email,
+						role: department.head.role,
+						avatar: department.head.avatar,
+					}
+				: null,
+			_count: {
+				...department._count,
+				pendingReports: pendingByDept.get(department.id) ?? 0,
+			},
+		}));
+	}
+
 	async findOne(id: string, requester?: ActiveUser): Promise<ApiDepartment> {
 		if (requester) {
 			if (requester.role === Role.MANAGER) {
 				// Manager can view any department
 			} else if (requester.role === Role.DEPARTMENT_HEAD) {
-				// Department head can only view their own department
-				if (requester.departmentId !== id) {
+				const headedIds = await getHeadedDepartmentIds(
+					this.prisma,
+					requester.id,
+				);
+				if (!headedIds.includes(id)) {
 					throw new ForbiddenException(
 						'No tiene permisos para ver este departamento.',
 					);
@@ -389,8 +457,11 @@ export class DepartmentsService {
 			if (requester.role === Role.MANAGER) {
 				// Manager can edit any department
 			} else if (requester.role === Role.DEPARTMENT_HEAD) {
-				// Department head can only edit their own department
-				if (requester.departmentId !== id) {
+				const headedIds = await getHeadedDepartmentIds(
+					this.prisma,
+					requester.id,
+				);
+				if (!headedIds.includes(id)) {
 					throw new ForbiddenException(
 						'No tiene permisos para editar este departamento.',
 					);
@@ -407,6 +478,16 @@ export class DepartmentsService {
 		});
 		if (!existing)
 			throw new NotFoundException('Departamento no encontrado');
+
+		if (
+			requester?.role === Role.DEPARTMENT_HEAD &&
+			dto.headUserId !== undefined &&
+			dto.headUserId !== existing.headUserId
+		) {
+			throw new ForbiddenException(
+				'Solo el encargado general puede reasignar la jefatura de un departamento.',
+			);
+		}
 
 		const isPublic = dto.isPublic ?? existing.isPublic;
 		const enrollmentCode = dto.enrollmentCode ?? existing.enrollmentCode;
@@ -426,7 +507,7 @@ export class DepartmentsService {
 			dto.headUserId !== existing.headUserId
 		) {
 			if (dto.headUserId) {
-				await this.validateAndPrepareHeadAssignment(dto.headUserId, id);
+				await this.validateAndPrepareHeadAssignment(dto.headUserId);
 				userToPromoteId = dto.headUserId;
 			}
 
@@ -438,10 +519,11 @@ export class DepartmentsService {
 		try {
 			return await this.prisma.$transaction(async (tx) => {
 				if (oldHeadToDowngradeId) {
-					await tx.user.update({
-						where: { id: oldHeadToDowngradeId },
-						data: { role: Role.MEMBER },
-					});
+					await downgradeHeadIfNoRemainingDepartments(
+						tx,
+						oldHeadToDowngradeId,
+						id,
+					);
 				}
 
 				if (userToPromoteId) {
@@ -457,7 +539,7 @@ export class DepartmentsService {
 						where: { id: userToPromoteId },
 						data: {
 							role: newRole,
-							departmentId: id,
+							...(user?.departmentId ? {} : { departmentId: id }),
 						},
 					});
 				}
@@ -481,10 +563,7 @@ export class DepartmentsService {
 		}
 	}
 
-	private async validateAndPrepareHeadAssignment(
-		headUserId: string,
-		currentDepartmentId?: string,
-	) {
+	private async validateAndPrepareHeadAssignment(headUserId: string) {
 		const user = await this.prisma.user.findUnique({
 			where: { id: headUserId },
 		});
@@ -495,21 +574,6 @@ export class DepartmentsService {
 		if (user.role === Role.TECHNICIAN) {
 			throw new BadRequestException(
 				'El usuario asignado no puede ser un técnico',
-			);
-		}
-
-		const existingDept = await this.prisma.department.findFirst({
-			where: {
-				headUserId,
-				NOT: currentDepartmentId
-					? { id: currentDepartmentId }
-					: undefined,
-			},
-		});
-
-		if (existingDept) {
-			throw new ConflictException(
-				'El usuario ya es jefe de otro departamento',
 			);
 		}
 
@@ -531,7 +595,17 @@ export class DepartmentsService {
 			);
 		}
 
-		return await this.prisma.department.delete({ where: { id } });
+		return await this.prisma.$transaction(async (tx) => {
+			if (dept.headUserId) {
+				await downgradeHeadIfNoRemainingDepartments(
+					tx,
+					dept.headUserId,
+					id,
+				);
+			}
+
+			return await tx.department.delete({ where: { id } });
+		});
 	}
 
 	private readHeader(worksheet: ExcelJS.Worksheet) {

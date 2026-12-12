@@ -1,9 +1,21 @@
-import { PartialType } from '@nestjs/swagger';
+import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
 import { CreateDepartmentDto } from './create-department.dto';
-import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
+import { CUID_REGEX } from '@/common/constants/regex.constants';
 
-export class UpdateDepartmentDto extends PartialType(CreateDepartmentDto) {
+export class UpdateDepartmentDto extends PartialType(
+	OmitType(CreateDepartmentDto, ['headUserId'] as const),
+) {
+	@ApiProperty({
+		example: 'clv1234567890',
+		nullable: true,
+		required: false,
+	})
+	@ValidateIf((_, value) => value !== null && value !== undefined)
+	@Matches(CUID_REGEX, { message: 'El ID del jefe debe ser un CUID válido' })
+	@IsOptional()
+	headUserId?: string | null;
+
 	@ApiProperty({
 		example: false,
 		description:

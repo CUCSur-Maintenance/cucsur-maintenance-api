@@ -82,16 +82,22 @@ export class ReportsController {
 	@ApiOperation({
 		summary: 'Obtener estadísticas de fallas de mantenimiento',
 	})
-	getFaultsStats(@GetUser() user: ActiveUser) {
-		return this.reportsService.getFaultsStats(user);
+	getFaultsStats(
+		@GetUser() user: ActiveUser,
+		@Query('departmentId') departmentId?: string,
+	) {
+		return this.reportsService.getFaultsStats(user, departmentId);
 	}
 
 	@Get('services/stats')
 	@ApiOperation({
 		summary: 'Obtener estadísticas de solicitudes de servicio',
 	})
-	getServicesStats(@GetUser() user: ActiveUser) {
-		return this.reportsService.getServicesStats(user);
+	getServicesStats(
+		@GetUser() user: ActiveUser,
+		@Query('departmentId') departmentId?: string,
+	) {
+		return this.reportsService.getServicesStats(user, departmentId);
 	}
 
 	@Get(':id/view')

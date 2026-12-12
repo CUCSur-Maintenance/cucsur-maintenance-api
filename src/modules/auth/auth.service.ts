@@ -12,6 +12,7 @@ import { RegisterDto } from './dto/register.dto';
 import { Role, AccessCodeRole } from '@prisma/client';
 import { AuthResponse, ApiSuccessResponse } from './entities/auth.entity';
 import { ApiUser } from '../users/entities/user.entity';
+import { downgradeHeadIfNoRemainingDepartments } from '@/common/utils/department-scope.util';
 
 @Injectable()
 export class AuthService {
@@ -39,6 +40,13 @@ export class AuthService {
 						id: true,
 						name: true,
 					},
+				},
+				headedDepartments: {
+					select: {
+						id: true,
+						name: true,
+					},
+					orderBy: { name: 'asc' },
 				},
 				createdAt: true,
 				password: true,
@@ -171,6 +179,22 @@ export class AuthService {
 
 				// If DEPARTMENT_HEAD and departmentId is set, update department's head
 				if (role === Role.DEPARTMENT_HEAD && departmentId) {
+					const targetDept = await tx.department.findUnique({
+						where: { id: departmentId },
+						select: { headUserId: true },
+					});
+
+					if (
+						targetDept?.headUserId &&
+						targetDept.headUserId !== user.id
+					) {
+						await downgradeHeadIfNoRemainingDepartments(
+							tx,
+							targetDept.headUserId,
+							departmentId,
+						);
+					}
+
 					await tx.department.update({
 						where: { id: departmentId },
 						data: {

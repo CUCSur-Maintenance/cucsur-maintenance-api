@@ -101,6 +101,12 @@ export class DepartmentsController {
 		return this.departmentsService.findAll(filters);
 	}
 
+	@Get('my')
+	@Roles(Role.DEPARTMENT_HEAD, Role.MANAGER)
+	findMyDepartments(@GetUser() requester: ActiveUser) {
+		return this.departmentsService.findMyDepartments(requester);
+	}
+
 	@Get('stats')
 	@Roles(Role.MANAGER)
 	getStats() {

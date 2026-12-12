@@ -18,6 +18,7 @@ export type ApiDepartment = {
 	_count: {
 		members: number;
 		reports: number;
+		pendingReports?: number;
 	};
 };
 

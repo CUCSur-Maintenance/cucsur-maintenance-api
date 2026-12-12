@@ -6,6 +6,8 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { jwtVerify } from 'jose';
+import { PrismaService } from '@/prisma/prisma.service';
+import { getHeadedDepartmentIds } from '@/common/utils/department-scope.util';
 
 export interface JwtSocketPayload {
 	id: string;
@@ -31,6 +33,8 @@ export class NotificationsGateway
 		process.env.JWT_SECRET || 'mi_llave_secreta_super_segura',
 	);
 
+	constructor(private readonly prisma: PrismaService) {}
+
 	async handleConnection(client: Socket) {
 		try {
 			const authHeader = client.handshake.headers?.authorization;
@@ -51,8 +55,21 @@ export class NotificationsGateway
 
 			await client.join(`user:${user.id}`);
 
+			const deptRooms = new Set<string>();
 			if (user.departmentId) {
-				await client.join(`dept:${user.departmentId}`);
+				deptRooms.add(user.departmentId);
+			}
+			if (user.role === 'DEPARTMENT_HEAD') {
+				const headedIds = await getHeadedDepartmentIds(
+					this.prisma,
+					user.id,
+				);
+				for (const id of headedIds) {
+					deptRooms.add(id);
+				}
+			}
+			for (const deptId of deptRooms) {
+				await client.join(`dept:${deptId}`);
 			}
 
 			if (user.role) {

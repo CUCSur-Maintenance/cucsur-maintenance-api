@@ -27,6 +27,10 @@ import * as path from 'path';
 import { unlink } from 'fs/promises';
 import * as ExcelJS from 'exceljs';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+	getHeadedDepartmentIds,
+	resolveHeadScopedDepartmentIds,
+} from '@/common/utils/department-scope.util';
 
 @Injectable()
 export class ReportsService {
@@ -38,6 +42,38 @@ export class ReportsService {
 	async create(dto: CreateReportDto, creator: ActiveUser) {
 		if (!creator) {
 			throw new NotFoundException('Usuario creador no encontrado.');
+		}
+
+		let targetDepartmentId: string | null = creator.departmentId ?? null;
+
+		if (dto.departmentId !== undefined) {
+			if (creator.role === Role.DEPARTMENT_HEAD) {
+				const headedIds = await getHeadedDepartmentIds(
+					this.prisma,
+					creator.id,
+				);
+				if (!headedIds.includes(dto.departmentId)) {
+					throw new ForbiddenException(
+						'No tienes permisos para crear reportes en este departamento.',
+					);
+				}
+				targetDepartmentId = dto.departmentId;
+			} else if (creator.role === Role.MANAGER) {
+				const deptExists = await this.prisma.department.findUnique({
+					where: { id: dto.departmentId },
+					select: { id: true },
+				});
+				if (!deptExists) {
+					throw new NotFoundException(
+						'El departamento especificado no existe.',
+					);
+				}
+				targetDepartmentId = dto.departmentId;
+			} else if (dto.departmentId !== creator.departmentId) {
+				throw new ForbiddenException(
+					'No tienes permisos para seleccionar el departamento del reporte.',
+				);
+			}
 		}
 
 		let initialStatus: ReportStatus = ReportStatus.PENDING_APPROVAL;
@@ -60,7 +96,7 @@ export class ReportsService {
 			}
 		}
 		// Case B: The user does not have a department
-		else if (!creator.departmentId) {
+		else if (!targetDepartmentId) {
 			initialStatus = ReportStatus.APPROVED;
 			finalPriority = Priority.LOW;
 			logComment =
@@ -76,7 +112,7 @@ export class ReportsService {
 		else if (dto.type === ReportType.FAULT) {
 			// ponytail: Querying department requiresApproval dynamically here saves a user database lookup entirely.
 			const dept = await this.prisma.department.findUnique({
-				where: { id: creator.departmentId },
+				where: { id: targetDepartmentId },
 				select: { requiresApproval: true },
 			});
 			const bypassApproval = dept?.requiresApproval === false;
@@ -108,7 +144,7 @@ export class ReportsService {
 					status: initialStatus,
 					slaDeadline,
 					createdById: creator.id,
-					departmentId: creator.departmentId,
+					departmentId: targetDepartmentId,
 					assignedToId: assignedToId,
 				},
 			});
@@ -126,15 +162,23 @@ export class ReportsService {
 		});
 	}
 
-	async getFaultsStats(user: ActiveUser) {
-		return this.getReportStats(ReportType.FAULT, user);
+	async getFaultsStats(user: ActiveUser, departmentId?: string) {
+		return this.getReportStats(ReportType.FAULT, user, departmentId);
 	}
 
-	async getServicesStats(user: ActiveUser) {
-		return this.getReportStats(ReportType.SERVICE_REQUEST, user);
+	async getServicesStats(user: ActiveUser, departmentId?: string) {
+		return this.getReportStats(
+			ReportType.SERVICE_REQUEST,
+			user,
+			departmentId,
+		);
 	}
 
-	private async getReportStats(type: ReportType, user: ActiveUser) {
+	private async getReportStats(
+		type: ReportType,
+		user: ActiveUser,
+		departmentId?: string,
+	) {
 		if (user.role === Role.MEMBER) {
 			const scopeWhere = { type, createdById: user.id };
 			const [total, inProgress, pending, resolved] = await Promise.all([
@@ -167,9 +211,14 @@ export class ReportsService {
 		}
 
 		if (user.role === Role.DEPARTMENT_HEAD) {
+			const headedIds = await resolveHeadScopedDepartmentIds(
+				this.prisma,
+				user.id,
+				departmentId,
+			);
 			const scopeWhere = {
 				type,
-				departmentId: user.departmentId || 'non-existent-id',
+				departmentId: { in: headedIds },
 			};
 			const [total, inProgress, pending, resolved] = await Promise.all([
 				this.prisma.report.count({ where: scopeWhere }),
@@ -564,7 +613,9 @@ export class ReportsService {
 		if (impact) conditions.push({ impact });
 		if (category) conditions.push({ category });
 		if (sede) conditions.push({ sede });
-		if (departmentId) conditions.push({ departmentId });
+		if (departmentId && user.role !== Role.DEPARTMENT_HEAD) {
+			conditions.push({ departmentId });
+		}
 		if (assignedToId) conditions.push({ assignedToId });
 		if (createdById) conditions.push({ createdById });
 
@@ -588,11 +639,17 @@ export class ReportsService {
 				conditions.push({ createdById: user.id });
 				break;
 
-			case Role.DEPARTMENT_HEAD:
+			case Role.DEPARTMENT_HEAD: {
+				const headedIds = await resolveHeadScopedDepartmentIds(
+					this.prisma,
+					user.id,
+					departmentId,
+				);
 				conditions.push({
-					departmentId: user.departmentId || 'non-existent-id',
+					departmentId: { in: headedIds },
 				});
 				break;
+			}
 
 			case Role.TECHNICIAN: {
 				const dbUser = await this.prisma.user.findUnique({
@@ -738,11 +795,16 @@ export class ReportsService {
 				hasAccess = report.createdById === user.id;
 				break;
 
-			case Role.DEPARTMENT_HEAD:
+			case Role.DEPARTMENT_HEAD: {
+				const headedIds = await getHeadedDepartmentIds(
+					this.prisma,
+					user.id,
+				);
 				hasAccess =
-					!!user.departmentId &&
-					report.departmentId === user.departmentId;
+					!!report.departmentId &&
+					headedIds.includes(report.departmentId);
 				break;
+			}
 
 			case Role.TECHNICIAN: {
 				if (
@@ -798,12 +860,10 @@ export class ReportsService {
 			);
 		}
 
-		if (
-			report.departmentId !== user.departmentId &&
-			user.role === Role.DEPARTMENT_HEAD
-		) {
-			throw new ForbiddenException(
-				'No tienes permisos sobre los reportes de otros departamentos.',
+		if (user.role === Role.DEPARTMENT_HEAD) {
+			await this.ensureHeadOwnsReportDepartment(
+				user.id,
+				report.departmentId,
 			);
 		}
 
@@ -848,12 +908,10 @@ export class ReportsService {
 					'No tienes permisos para rechazar este reporte.',
 				);
 			}
-			if (
-				report.departmentId !== user.departmentId &&
-				user.role === Role.DEPARTMENT_HEAD
-			) {
-				throw new ForbiddenException(
-					'No tienes permisos sobre los reportes de otros departamentos.',
+			if (user.role === Role.DEPARTMENT_HEAD) {
+				await this.ensureHeadOwnsReportDepartment(
+					user.id,
+					report.departmentId,
 				);
 			}
 		} else {
@@ -1343,5 +1401,17 @@ export class ReportsService {
 				}
 			}),
 		);
+	}
+
+	private async ensureHeadOwnsReportDepartment(
+		headUserId: string,
+		reportDepartmentId: string | null,
+	) {
+		const headedIds = await getHeadedDepartmentIds(this.prisma, headUserId);
+		if (!reportDepartmentId || !headedIds.includes(reportDepartmentId)) {
+			throw new ForbiddenException(
+				'No tienes permisos sobre los reportes de otros departamentos.',
+			);
+		}
 	}
 }

@@ -16,7 +16,10 @@ describe('UsersService - changeRole', () => {
 			},
 			department: {
 				findUnique: jest.fn(),
+				findMany: jest.fn(),
+				count: jest.fn(),
 				update: jest.fn(),
+				updateMany: jest.fn(),
 			},
 			report: {
 				findMany: jest.fn(),
@@ -69,17 +72,27 @@ describe('UsersService - changeRole', () => {
 		).rejects.toThrow(BadRequestException);
 	});
 
-	it('should downgrade old department head when changing MEMBER to DEPARTMENT_HEAD', async () => {
-		prisma.user.findUnique.mockResolvedValue({
-			id: 'u1',
-			role: Role.MEMBER,
-			departmentId: 'd1',
+	it('should downgrade old department head when changing MEMBER to DEPARTMENT_HEAD if they head no other departments', async () => {
+		prisma.user.findUnique.mockImplementation(({ where }: any) => {
+			if (where.id === 'u1') {
+				return {
+					id: 'u1',
+					role: Role.MEMBER,
+					departmentId: 'd1',
+					headedDepartments: [],
+				};
+			}
+			if (where.id === 'old-head') {
+				return { role: Role.DEPARTMENT_HEAD };
+			}
+			return null;
 		});
 		prisma.department.findUnique.mockResolvedValue({
 			id: 'd1',
 			headUserId: 'old-head',
 		});
-		prisma.user.update.mockImplementation(({ where, data }) => ({
+		prisma.department.count.mockResolvedValue(0);
+		prisma.user.update.mockImplementation(({ where, data }: any) => ({
 			id: where.id,
 			...data,
 		}));
@@ -96,12 +109,68 @@ describe('UsersService - changeRole', () => {
 		});
 	});
 
+	it('should keep old department head role when replaced on one department if they still head others', async () => {
+		prisma.user.findUnique.mockImplementation(({ where }: any) => {
+			if (where.id === 'u1') {
+				return {
+					id: 'u1',
+					role: Role.MEMBER,
+					departmentId: 'd1',
+					headedDepartments: [],
+				};
+			}
+			if (where.id === 'old-head') {
+				return { role: Role.DEPARTMENT_HEAD };
+			}
+			return null;
+		});
+		prisma.department.findUnique.mockResolvedValue({
+			id: 'd1',
+			headUserId: 'old-head',
+		});
+		prisma.department.count.mockResolvedValue(1);
+		prisma.user.update.mockImplementation(({ where, data }: any) => ({
+			id: where.id,
+			...data,
+		}));
+
+		await service.changeRole('u1', { role: Role.DEPARTMENT_HEAD });
+
+		expect(prisma.user.update).not.toHaveBeenCalledWith({
+			where: { id: 'old-head' },
+			data: { role: Role.MEMBER },
+		});
+		expect(prisma.department.update).toHaveBeenCalledWith({
+			where: { id: 'd1' },
+			data: { headUserId: 'u1' },
+		});
+	});
+
+	it('should release all headed departments when DEPARTMENT_HEAD changes to MEMBER', async () => {
+		prisma.user.findUnique.mockResolvedValue({
+			id: 'u-head',
+			role: Role.DEPARTMENT_HEAD,
+			headedDepartments: [{ id: 'd1' }, { id: 'd2' }],
+		});
+		prisma.user.update.mockImplementation(({ where, data }: any) => ({
+			id: where.id,
+			...data,
+		}));
+
+		await service.changeRole('u-head', { role: Role.MEMBER });
+
+		expect(prisma.department.updateMany).toHaveBeenCalledWith({
+			where: { headUserId: 'u-head' },
+			data: { headUserId: null },
+		});
+	});
+
 	it('should clear specialty and unassign active reports when TECHNICIAN changes to MEMBER', async () => {
 		prisma.user.findUnique.mockResolvedValue({
 			id: 'u-tech',
 			role: Role.TECHNICIAN,
 			specialties: ['ELECTRICAL'],
-			headOfDepartment: null,
+			headedDepartments: [],
 		});
 		prisma.report.findMany.mockResolvedValue([{ id: 'rep1' }]);
 		prisma.user.update.mockImplementation(({ where, data }) => ({
@@ -123,62 +192,37 @@ describe('UsersService - changeRole', () => {
 	});
 
 	describe('assignDepartment', () => {
-		it('should downgrade old department head when assigning a DEPARTMENT_HEAD to a department with an existing head', async () => {
-			prisma.user.findUnique.mockResolvedValue({
-				id: 'dh-new',
-				role: Role.DEPARTMENT_HEAD,
-				headOfDepartment: null,
-			});
-			prisma.department.findUnique.mockImplementation(
-				async ({ where }: any) => {
-					if (where.id === 'd2') {
-						return { id: 'd2', headUserId: 'dh-old' };
-					}
-					return null;
-				},
-			);
-			prisma.user.update.mockImplementation(({ where, data }: any) => ({
-				id: where.id,
-				...data,
-			}));
-
-			await service.assignDepartment('dh-new', 'd2');
-
-			expect(prisma.user.update).toHaveBeenCalledWith({
-				where: { id: 'dh-old' },
-				data: { role: Role.MEMBER },
-			});
-			expect(prisma.department.update).toHaveBeenCalledWith({
-				where: { id: 'd2' },
-				data: { headUserId: 'dh-new' },
-			});
-		});
-
-		it('should release old department when a DEPARTMENT_HEAD moves to a new department', async () => {
+		it('should update user department membership without altering headUserId on departments', async () => {
 			prisma.user.findUnique.mockResolvedValue({
 				id: 'dh1',
 				role: Role.DEPARTMENT_HEAD,
-				headOfDepartment: { id: 'd1' },
 			});
-			prisma.department.findUnique.mockImplementation(
-				async ({ where }: any) => {
-					if (where.id === 'd2') {
-						return { id: 'd2', headUserId: null };
-					}
-					return null;
+			prisma.department.findUnique.mockResolvedValue({
+				id: 'd2',
+				headUserId: 'dh-other',
+			});
+			prisma.user.update.mockResolvedValue({
+				id: 'dh1',
+				departmentId: 'd2',
+				department: { id: 'd2', name: 'Dept 2' },
+				headedDepartments: [{ id: 'd1', name: 'Dept 1' }],
+			});
+
+			const res = await service.assignDepartment('dh1', 'd2');
+
+			expect(prisma.department.update).not.toHaveBeenCalled();
+			expect(prisma.user.update).toHaveBeenCalledWith({
+				where: { id: 'dh1' },
+				data: { departmentId: 'd2' },
+				include: {
+					department: true,
+					headedDepartments: {
+						select: { id: true, name: true },
+						orderBy: { name: 'asc' },
+					},
 				},
-			);
-
-			await service.assignDepartment('dh1', 'd2');
-
-			expect(prisma.department.update).toHaveBeenCalledWith({
-				where: { id: 'd1' },
-				data: { headUserId: null },
 			});
-			expect(prisma.department.update).toHaveBeenCalledWith({
-				where: { id: 'd2' },
-				data: { headUserId: 'dh1' },
-			});
+			expect(res.departmentId).toBe('d2');
 		});
 	});
 });

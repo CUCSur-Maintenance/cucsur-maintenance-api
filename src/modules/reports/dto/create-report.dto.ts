@@ -141,4 +141,14 @@ export class CreateReportDto {
 	@IsBoolean()
 	@IsOptional()
 	autoAssign?: boolean;
+
+	@ApiProperty({
+		example: 'dept-123',
+		required: false,
+		description:
+			'Departamento destino opcional cuando un DEPARTMENT_HEAD o MANAGER crea un reporte para una de sus áreas',
+	})
+	@IsString()
+	@IsOptional()
+	departmentId?: string;
 }

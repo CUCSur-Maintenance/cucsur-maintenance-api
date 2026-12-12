@@ -75,7 +75,7 @@ model User {
   department   Department? @relation("DepartmentMembers", fields: [departmentId], references: [id])
 
   // Solo aplica si role == DEPARTMENT_HEAD
-  headOfDepartment Department? @relation("DepartmentHead")
+  headedDepartments Department[] @relation("DepartmentHead")
 
   // Solo aplica si role == TECHNICIAN
   specialties String[] @default([])
@@ -111,13 +111,14 @@ model Department {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  headUserId String? @unique
+  headUserId String?
   head       User?   @relation("DepartmentHead", fields: [headUserId], references: [id])
 
   members     User[]       @relation("DepartmentMembers")
   reports     Report[]
   accessCodes AccessCode[]
 
+  @@index([headUserId])
   @@map("departments")
 }
 
